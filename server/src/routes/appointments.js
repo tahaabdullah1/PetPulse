@@ -27,6 +27,12 @@ router.get('/', async (req, res, next) => {
       })
       .sort({ createdAt: -1 });
 
+    if (req.user.role === 'staff') {
+      appointments = appointments.filter(
+        (appt) => appt.slotId?.staffId?._id?.equals(req.user._id) || appt.slotId?.staffId?.equals?.(req.user._id)
+      );
+    }
+
     if (req.query.date) {
       const targetDay = req.query.date; // YYYY-MM-DD
       appointments = appointments.filter((appt) => {

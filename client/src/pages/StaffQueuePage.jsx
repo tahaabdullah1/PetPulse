@@ -501,6 +501,7 @@ export function StaffQueuePage() {
               }}
             >
               <span style={{ fontSize: '0.9rem' }}>
+                <strong>{s.staffId?.name || 'Doctor'}</strong> &bull;{' '}
                 {new Date(s.startTime).toLocaleString()} &rarr;{' '}
                 {new Date(s.endTime).toLocaleTimeString()}
               </span>

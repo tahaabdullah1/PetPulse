@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import Appointment from '../models/Appointment.js';
+import AvailabilitySlot from '../models/AvailabilitySlot.js';
 import CarePlanItem from '../models/CarePlanItem.js';
 import Visit from '../models/Visit.js';
 import Pet from '../models/Pet.js';
@@ -97,6 +98,11 @@ router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
     appointment.status = 'Completed';
     appointment.confirmedByStaff = true;
     await appointment.save();
+
+    // Free the slot once the appointment is completed
+    await AvailabilitySlot.findByIdAndUpdate(appointment.slotId, {
+      $set: { status: 'Available' },
+    });
 
     res.status(201).json({ visit });
   } catch (err) {

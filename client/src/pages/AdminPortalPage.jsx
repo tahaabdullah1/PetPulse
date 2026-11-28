@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api.js';
-import { SettingsIcon } from '../components/Icons.jsx';
+import { CalendarIcon, SettingsIcon } from '../components/Icons.jsx';
 
 export function AdminPortalPage() {
   const [settings, setSettings] = useState(null);
   const [careItems, setCareItems] = useState([]);
   const [staffList, setStaffList] = useState([]);
+  const [slots, setSlots] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // New care item
@@ -19,19 +20,30 @@ export function AdminPortalPage() {
   const [staffPassword, setStaffPassword] = useState('');
   const [staffRole, setStaffRole] = useState('staff');
 
+  // Doctor availability slot form
+  const [slotStaffId, setSlotStaffId] = useState('');
+  const [slotStart, setSlotStart] = useState('');
+  const [slotEnd, setSlotEnd] = useState('');
+
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   const loadAll = async () => {
     try {
-      const [settingsRes, careRes, staffRes] = await Promise.all([
+      const [settingsRes, careRes, staffRes, slotsRes] = await Promise.all([
         apiFetch('/api/admin/settings'),
         apiFetch('/api/admin/care-items'),
         apiFetch('/api/admin/staff'),
+        apiFetch('/api/slots?status=all'),
       ]);
       setSettings(settingsRes.settings);
       setCareItems(careRes.items);
       setStaffList(staffRes.staff);
+      setSlots(slotsRes.slots);
+      if (staffRes.staff.length > 0 && !slotStaffId) {
+        const preferred = staffRes.staff.find((u) => u.role === 'staff') || staffRes.staff[0];
+        setSlotStaffId(preferred._id);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -117,12 +129,46 @@ export function AdminPortalPage() {
     }
   };
 
+  const handleCreateSlot = async (e) => {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    try {
+      await apiFetch('/api/slots', {
+        method: 'POST',
+        body: JSON.stringify({
+          staffId: slotStaffId,
+          startTime: slotStart,
+          endTime: slotEnd,
+        }),
+      });
+      setSlotStart('');
+      setSlotEnd('');
+      setMessage('Doctor availability slot added.');
+      loadAll();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDeleteSlot = async (id) => {
+    setError('');
+    setMessage('');
+    try {
+      await apiFetch(`/api/slots/${id}`, { method: 'DELETE' });
+      setMessage('Slot deleted.');
+      loadAll();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">Clinic Admin Portal</h1>
-          <p className="page-subtitle">Configure clinic hours, care-item catalog, and staff accounts</p>
+          <p className="page-subtitle">Configure clinic hours, doctor schedules, care catalog &amp; staff</p>
         </div>
       </div>
 
@@ -135,19 +181,104 @@ export function AdminPortalPage() {
           <div className="kpi-label">Staff &amp; Admins</div>
           <div className="kpi-value">{staffList.length}</div>
         </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Available Slots</div>
+          <div className="kpi-value">{slots.filter((s) => s.status === 'Available').length}</div>
+        </div>
       </div>
 
       {error && <div className="error">{error}</div>}
       {message && <div className="success">{message}</div>}
 
-      {/* 1. Clinic Settings */}
+      {/* 1. Doctor Availability Slots */}
+      <div className="card">
+        <h3>Doctor Availability Slots</h3>
+        <form onSubmit={handleCreateSlot}>
+          <div className="grid">
+            <div>
+              <label htmlFor="slot-doctor">Select Doctor / Staff</label>
+              <select
+                id="slot-doctor"
+                value={slotStaffId}
+                onChange={(e) => setSlotStaffId(e.target.value)}
+                required
+              >
+                {staffList.map((u) => (
+                  <option key={u._id} value={u._id}>
+                    {u.name} ({u.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="admin-slot-start">Start Time</label>
+              <input
+                id="admin-slot-start"
+                type="datetime-local"
+                value={slotStart}
+                onChange={(e) => setSlotStart(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="admin-slot-end">End Time</label>
+              <input
+                id="admin-slot-end"
+                type="datetime-local"
+                value={slotEnd}
+                onChange={(e) => setSlotEnd(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+          <button type="submit" disabled={!slotStaffId}>
+            Add Doctor Slot
+          </button>
+        </form>
+
+        <h4 className="section-title" style={{ marginTop: 20 }}>
+          <CalendarIcon size={16} /> Scheduled Doctor Slots
+        </h4>
+        {slots.length === 0 ? (
+          <div className="muted" style={{ padding: '8px 0' }}>No doctor slots scheduled yet.</div>
+        ) : (
+          slots.map((s, idx) => (
+            <div
+              key={s._id}
+              className="list-row"
+              style={{
+                animation: `slideInRight var(--duration-slow) var(--ease-out) both`,
+                animationDelay: `${idx * 0.03}s`,
+              }}
+            >
+              <div>
+                <strong>{s.staffId?.name || 'Doctor'}</strong>
+                <div className="muted">
+                  {new Date(s.startTime).toLocaleString()} &rarr;{' '}
+                  {new Date(s.endTime).toLocaleTimeString()}
+                </div>
+              </div>
+              <div className="row">
+                <span className={`badge ${s.status === 'Booked' ? 'amber' : ''}`}>{s.status}</span>
+                {s.status !== 'Booked' && (
+                  <button type="button" className="danger" onClick={() => handleDeleteSlot(s._id)}>
+                    Delete
+                  </button>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* 2. Clinic Settings */}
       {loading ? (
         <div className="card">
           <div className="skeleton skeleton-line" style={{ width: '100%', height: 42 }} />
           <div className="skeleton skeleton-line" style={{ width: '60%', height: 42 }} />
         </div>
       ) : settings && (
-        <div className="card">
+        <div className="card" style={{ animationDelay: '0.06s' }}>
           <h3>Clinic Hours &amp; Global Reminders</h3>
           <form onSubmit={handleSaveSettings}>
             <div className="grid">
@@ -212,8 +343,8 @@ export function AdminPortalPage() {
         </div>
       )}
 
-      {/* 2. Care-Item Catalog */}
-      <div className="card" style={{ animationDelay: '0.06s' }}>
+      {/* 3. Care-Item Catalog */}
+      <div className="card" style={{ animationDelay: '0.1s' }}>
         <h3>Preventive Care Catalog</h3>
         <form onSubmit={handleAddCareItem}>
           <div className="grid">
@@ -280,8 +411,8 @@ export function AdminPortalPage() {
         </div>
       </div>
 
-      {/* 3. Staff Management */}
-      <div className="card" style={{ animationDelay: '0.12s' }}>
+      {/* 4. Staff Management */}
+      <div className="card" style={{ animationDelay: '0.14s' }}>
         <h3>Create Staff / Admin Account</h3>
         <form onSubmit={handleAddStaff}>
           <div className="grid">

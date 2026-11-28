@@ -11,6 +11,8 @@ import appointmentRoutes from './routes/appointments.js';
 import adminRoutes from './routes/admin.js';
 import visitRoutes from './routes/visits.js';
 import reminderRoutes from './routes/reminders.js';
+import Appointment from './models/Appointment.js';
+import AvailabilitySlot from './models/AvailabilitySlot.js';
 import { startReminderCron } from './services/reminderService.js';
 
 const app = express();
@@ -70,6 +72,13 @@ async function start() {
   try {
     await mongoose.connect(MONGO_URI);
     console.log('Connected to MongoDB');
+    await Appointment.syncIndexes();
+    // Free any slots whose appointments are already Completed or Cancelled
+    const activeBookedSlotIds = await Appointment.distinct('slotId', { status: 'Booked' });
+    await AvailabilitySlot.updateMany(
+      { status: 'Booked', _id: { $nin: activeBookedSlotIds } },
+      { $set: { status: 'Available' } }
+    );
     startReminderCron();
     app.listen(PORT, () => {
       console.log(`PetPulse server running on http://localhost:${PORT}`);

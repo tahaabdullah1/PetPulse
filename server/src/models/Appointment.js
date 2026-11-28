@@ -40,12 +40,12 @@ const appointmentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Enforce 1 active booking per slot at the database level
+// Enforce 1 active booking per slot at the database level (completed/cancelled appointments free the slot)
 appointmentSchema.index(
   { slotId: 1 },
   {
     unique: true,
-    partialFilterExpression: { status: { $in: ['Booked', 'Completed'] } },
+    partialFilterExpression: { status: 'Booked' },
   }
 );
 

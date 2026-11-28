@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api.js';
+import { SettingsIcon } from '../components/Icons.jsx';
 
 export function AdminPortalPage() {
   const [settings, setSettings] = useState(null);
   const [careItems, setCareItems] = useState([]);
   const [staffList, setStaffList] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   // New care item
   const [itemName, setItemName] = useState('');
@@ -32,6 +34,8 @@ export function AdminPortalPage() {
       setStaffList(staffRes.staff);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -137,7 +141,12 @@ export function AdminPortalPage() {
       {message && <div className="success">{message}</div>}
 
       {/* 1. Clinic Settings */}
-      {settings && (
+      {loading ? (
+        <div className="card">
+          <div className="skeleton skeleton-line" style={{ width: '100%', height: 42 }} />
+          <div className="skeleton skeleton-line" style={{ width: '60%', height: 42 }} />
+        </div>
+      ) : settings && (
         <div className="card">
           <h3>Clinic Hours &amp; Global Reminders</h3>
           <form onSubmit={handleSaveSettings}>
@@ -204,7 +213,7 @@ export function AdminPortalPage() {
       )}
 
       {/* 2. Care-Item Catalog */}
-      <div className="card">
+      <div className="card" style={{ animationDelay: '0.06s' }}>
         <h3>Preventive Care Catalog</h3>
         <form onSubmit={handleAddCareItem}>
           <div className="grid">
@@ -235,33 +244,44 @@ export function AdminPortalPage() {
                 id="care-desc"
                 value={itemDesc}
                 onChange={(e) => setItemDesc(e.target.value)}
+                placeholder="Optional description"
               />
             </div>
           </div>
           <button type="submit">Add Care Item</button>
         </form>
 
-        <div style={{ marginTop: 16 }}>
-          {careItems.map((item) => (
-            <div
-              key={item._id}
-              className="space-between"
-              style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}
-            >
-              <div>
-                <strong>{item.name}</strong> — every {item.defaultIntervalDays} days
-                {item.description ? <div className="muted">{item.description}</div> : null}
+        <div style={{ marginTop: 18 }}>
+          {careItems.length === 0 ? (
+            <div className="muted" style={{ padding: '8px 0' }}>No care items added yet.</div>
+          ) : (
+            careItems.map((item, idx) => (
+              <div
+                key={item._id}
+                className="list-row"
+                style={{
+                  animation: `slideInRight var(--duration-slow) var(--ease-out) both`,
+                  animationDelay: `${idx * 0.04}s`,
+                }}
+              >
+                <div>
+                  <strong>{item.name}</strong>
+                  <span className="stat-pill" style={{ marginLeft: 8 }}>
+                    every {item.defaultIntervalDays} days
+                  </span>
+                  {item.description && <div className="muted" style={{ marginTop: 2 }}>{item.description}</div>}
+                </div>
+                <button type="button" className="secondary" onClick={() => toggleCareItem(item)}>
+                  {item.isActive ? 'Active (Disable)' : 'Inactive (Enable)'}
+                </button>
               </div>
-              <button type="button" className="secondary" onClick={() => toggleCareItem(item)}>
-                {item.isActive ? 'Active (Disable)' : 'Inactive (Enable)'}
-              </button>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
 
       {/* 3. Staff Management */}
-      <div className="card">
+      <div className="card" style={{ animationDelay: '0.12s' }}>
         <h3>Create Staff / Admin Account</h3>
         <form onSubmit={handleAddStaff}>
           <div className="grid">
@@ -293,6 +313,7 @@ export function AdminPortalPage() {
                 value={staffPassword}
                 onChange={(e) => setStaffPassword(e.target.value)}
                 required
+                autoComplete="new-password"
               />
             </div>
             <div>
@@ -310,19 +331,29 @@ export function AdminPortalPage() {
           <button type="submit">Create Account</button>
         </form>
 
-        <h4 style={{ marginTop: 16 }}>Staff &amp; Admins</h4>
-        {staffList.map((u) => (
-          <div
-            key={u._id}
-            className="space-between"
-            style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}
-          >
-            <span>
-              {u.name} ({u.email})
-            </span>
-            <span className="badge">{u.role}</span>
-          </div>
-        ))}
+        <h4 className="section-title" style={{ marginTop: 18 }}>
+          <SettingsIcon size={16} /> Staff &amp; Admins
+        </h4>
+        {staffList.length === 0 ? (
+          <div className="muted" style={{ padding: '8px 0' }}>No staff accounts created yet.</div>
+        ) : (
+          staffList.map((u, idx) => (
+            <div
+              key={u._id}
+              className="list-row"
+              style={{
+                animation: `slideInRight var(--duration-slow) var(--ease-out) both`,
+                animationDelay: `${idx * 0.04}s`,
+              }}
+            >
+              <div>
+                <strong>{u.name}</strong>
+                <span className="muted" style={{ marginLeft: 6 }}>({u.email})</span>
+              </div>
+              <span className="badge">{u.role}</span>
+            </div>
+          ))
+        )}
       </div>
     </div>
   );

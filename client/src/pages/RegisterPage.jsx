@@ -34,42 +34,44 @@ export function RegisterPage() {
           <span className="brand-mark">
             <HeartPulseIcon size={20} />
           </span>
-          <strong style={{ fontSize: '1.25rem', fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+          <strong style={{ fontSize: '1.15rem', fontFamily: 'Outfit, sans-serif', letterSpacing: '-0.02em' }}>
             PetPulse
           </strong>
         </div>
 
         <div>
           <h1 className="auth-hero-title">
-            All of your pet&apos;s health records in one calm place.
+            All of your pet&apos;s<br />
+            health records in<br />
+            one calm place.
           </h1>
-          <p style={{ color: '#a7f3d0', maxWidth: 420, margin: 0 }}>
+          <p style={{ color: '#a7f3d0', maxWidth: 400, margin: 0, fontSize: '0.95rem', lineHeight: 1.6 }}>
             Create your free Pet Owner account in seconds to register your pets, book clinic
             visits, and track upcoming preventive care.
           </p>
 
           <ul className="auth-feature-list">
             <li className="auth-feature-item">
-              <CheckCircleIcon size={18} /> Digital pet profiles with photos
+              <CheckCircleIcon size={17} /> Digital pet profiles with photos
             </li>
             <li className="auth-feature-item">
-              <CheckCircleIcon size={18} /> Plain-language vet-approved summaries
+              <CheckCircleIcon size={17} /> Plain-language vet-approved summaries
             </li>
             <li className="auth-feature-item">
-              <CheckCircleIcon size={18} /> Customizable in-app &amp; email reminders
+              <CheckCircleIcon size={17} /> Customizable in-app &amp; email reminders
             </li>
           </ul>
         </div>
 
-        <div style={{ fontSize: '0.84rem', color: '#99f6e4' }}>
+        <div style={{ fontSize: '0.8rem', color: 'rgba(153, 246, 228, 0.7)', fontWeight: 500 }}>
           PetPulse Veterinary Clinic Portal
         </div>
       </section>
 
       <section className="auth-panel">
         <div className="auth-card">
-          <h2 style={{ marginBottom: 4 }}>Create Owner Account</h2>
-          <p className="muted" style={{ marginTop: 0, marginBottom: 20 }}>
+          <h2 style={{ marginBottom: 2 }}>Create Owner Account</h2>
+          <p className="muted" style={{ marginTop: 0, marginBottom: 22 }}>
             Get started with your pet health portal
           </p>
 
@@ -84,6 +86,7 @@ export function RegisterPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
+              autoComplete="name"
             />
 
             <label htmlFor="email">Email Address</label>
@@ -94,9 +97,10 @@ export function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
+              autoComplete="email"
             />
 
-            <div className="space-between" style={{ marginBottom: 6 }}>
+            <div className="space-between" style={{ marginBottom: 5 }}>
               <label htmlFor="password" style={{ marginBottom: 0 }}>
                 Password (min 6 characters)
               </label>
@@ -108,7 +112,8 @@ export function RegisterPage() {
                   color: 'var(--teal)',
                   padding: 0,
                   minHeight: 'auto',
-                  fontSize: '0.82rem',
+                  fontSize: '0.8rem',
+                  boxShadow: 'none',
                 }}
               >
                 {showPassword ? 'Hide' : 'Show'}
@@ -122,10 +127,22 @@ export function RegisterPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
+              autoComplete="new-password"
             />
 
-            <button type="submit" disabled={submitting} style={{ width: '100%' }}>
-              {submitting ? 'Creating account...' : 'Create Account'}
+            <button
+              type="submit"
+              disabled={submitting}
+              style={{ width: '100%', marginTop: 4, minHeight: 46 }}
+            >
+              {submitting ? (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="btn-spinner" />
+                  Creating account...
+                </span>
+              ) : (
+                'Create Account'
+              )}
             </button>
           </form>
 

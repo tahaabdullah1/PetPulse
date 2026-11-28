@@ -40,42 +40,44 @@ export function LoginPage() {
           <span className="brand-mark">
             <HeartPulseIcon size={20} />
           </span>
-          <strong style={{ fontSize: '1.25rem', fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+          <strong style={{ fontSize: '1.15rem', fontFamily: 'Outfit, sans-serif', letterSpacing: '-0.02em' }}>
             PetPulse
           </strong>
         </div>
 
         <div>
           <h1 className="auth-hero-title">
-            Calm, connected veterinary care for every pet.
+            Calm, connected<br />
+            veterinary care<br />
+            for every pet.
           </h1>
-          <p style={{ color: '#a7f3d0', maxWidth: 420, margin: 0 }}>
+          <p style={{ color: '#a7f3d0', maxWidth: 400, margin: 0, fontSize: '0.95rem', lineHeight: 1.6 }}>
             Book clinic visits without double-booking, review vet-approved home care summaries, and
             never miss a preventive vaccine or checkup.
           </p>
 
           <ul className="auth-feature-list">
             <li className="auth-feature-item">
-              <CheckCircleIcon size={18} /> Instant slot locking &amp; appointment tracking
+              <CheckCircleIcon size={17} /> Instant slot locking &amp; appointment tracking
             </li>
             <li className="auth-feature-item">
-              <CheckCircleIcon size={18} /> Vet-approved AI home-care visit summaries
+              <CheckCircleIcon size={17} /> Vet-approved AI home-care visit summaries
             </li>
             <li className="auth-feature-item">
-              <CheckCircleIcon size={18} /> Automated preventive care reminders
+              <CheckCircleIcon size={17} /> Automated preventive care reminders
             </li>
           </ul>
         </div>
 
-        <div style={{ fontSize: '0.84rem', color: '#99f6e4' }}>
+        <div style={{ fontSize: '0.8rem', color: 'rgba(153, 246, 228, 0.7)', fontWeight: 500 }}>
           PetPulse Veterinary Clinic Portal
         </div>
       </section>
 
       <section className="auth-panel">
         <div className="auth-card">
-          <h2 style={{ marginBottom: 4 }}>Welcome Back</h2>
-          <p className="muted" style={{ marginTop: 0, marginBottom: 20 }}>
+          <h2 style={{ marginBottom: 2 }}>Welcome Back</h2>
+          <p className="muted" style={{ marginTop: 0, marginBottom: 22 }}>
             Sign in to access your PetPulse portal
           </p>
 
@@ -90,9 +92,10 @@ export function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
+              autoComplete="email"
             />
 
-            <div className="space-between" style={{ marginBottom: 6 }}>
+            <div className="space-between" style={{ marginBottom: 5 }}>
               <label htmlFor="password" style={{ marginBottom: 0 }}>
                 Password
               </label>
@@ -104,7 +107,8 @@ export function LoginPage() {
                   color: 'var(--teal)',
                   padding: 0,
                   minHeight: 'auto',
-                  fontSize: '0.82rem',
+                  fontSize: '0.8rem',
+                  boxShadow: 'none',
                 }}
               >
                 {showPassword ? 'Hide' : 'Show'}
@@ -117,10 +121,22 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
+              autoComplete="current-password"
             />
 
-            <button type="submit" disabled={submitting} style={{ width: '100%' }}>
-              {submitting ? 'Signing in...' : 'Sign In'}
+            <button
+              type="submit"
+              disabled={submitting}
+              style={{ width: '100%', marginTop: 4, minHeight: 46 }}
+            >
+              {submitting ? (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="btn-spinner" />
+                  Signing in...
+                </span>
+              ) : (
+                'Sign In'
+              )}
             </button>
           </form>
 

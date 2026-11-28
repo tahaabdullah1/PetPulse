@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../api.js';
-import { CalendarIcon } from '../components/Icons.jsx';
+import { CalendarIcon, PawIcon } from '../components/Icons.jsx';
 
 function resizeImageToDataUrl(file, maxSize = 400) {
   return new Promise((resolve, reject) => {
@@ -25,6 +25,21 @@ function resizeImageToDataUrl(file, maxSize = 400) {
   });
 }
 
+function SkeletonCard() {
+  return (
+    <div className="card" style={{ padding: 20 }}>
+      <div className="row" style={{ marginBottom: 16 }}>
+        <div className="skeleton" style={{ width: 68, height: 68, borderRadius: 'var(--radius-md)' }} />
+        <div style={{ flex: 1 }}>
+          <div className="skeleton skeleton-line" style={{ width: '60%' }} />
+          <div className="skeleton skeleton-line" style={{ width: '40%' }} />
+        </div>
+      </div>
+      <div className="skeleton skeleton-line" style={{ width: '100%', height: 38 }} />
+    </div>
+  );
+}
+
 export function OwnerPetsPage() {
   const [pets, setPets] = useState([]);
   const [form, setForm] = useState({
@@ -37,6 +52,7 @@ export function OwnerPetsPage() {
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
 
   const loadPets = async () => {
     try {
@@ -72,6 +88,7 @@ export function OwnerPetsPage() {
   const handleAdd = async (e) => {
     e.preventDefault();
     setError('');
+    setAdding(true);
     try {
       await apiFetch('/api/pets', {
         method: 'POST',
@@ -85,6 +102,8 @@ export function OwnerPetsPage() {
       loadPets();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -106,7 +125,7 @@ export function OwnerPetsPage() {
           <p className="page-subtitle">Manage pet profiles and inspect vet-approved health timelines</p>
         </div>
         <Link to="/owner/book" className="btn">
-          <CalendarIcon size={17} /> Book Appointment
+          <CalendarIcon size={16} /> Book Appointment
         </Link>
       </div>
 
@@ -185,7 +204,7 @@ export function OwnerPetsPage() {
           </div>
 
           {form.imageUrl && (
-            <div className="row" style={{ marginBottom: 14 }}>
+            <div className="row" style={{ marginBottom: 14, marginTop: 4 }}>
               <img src={form.imageUrl} alt="Pet preview" className="pet-photo" />
               <button
                 type="button"
@@ -197,18 +216,35 @@ export function OwnerPetsPage() {
             </div>
           )}
 
-          <button type="submit">Add Pet Profile</button>
+          <button type="submit" disabled={adding}>
+            {adding ? 'Adding...' : 'Add Pet Profile'}
+          </button>
         </form>
       </div>
 
       {loading ? (
-        <p className="muted">Loading pets...</p>
+        <div className="grid">
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
       ) : pets.length === 0 ? (
-        <div className="card muted">No pets yet. Register your first pet above!</div>
+        <div className="card">
+          <div className="empty-state">
+            <div className="empty-state-icon">
+              <PawIcon size={24} />
+            </div>
+            <h4>No pets registered yet</h4>
+            <p>Use the form above to add your first furry friend and start tracking their health.</p>
+          </div>
+        </div>
       ) : (
         <div className="grid">
-          {pets.map((pet) => (
-            <div key={pet._id} className="card pet-card">
+          {pets.map((pet, idx) => (
+            <div
+              key={pet._id}
+              className="card pet-card"
+              style={{ animationDelay: `${idx * 0.06}s` }}
+            >
               <div className="row" style={{ marginBottom: 16 }}>
                 {pet.imageUrl ? (
                   <img src={pet.imageUrl} alt={pet.name} className="pet-photo" />
@@ -217,12 +253,12 @@ export function OwnerPetsPage() {
                 )}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="space-between">
-                    <h3 style={{ margin: 0 }}>{pet.name}</h3>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem' }}>{pet.name}</h3>
                     <span className="badge">{pet.species}</span>
                   </div>
                   <div className="muted" style={{ marginTop: 4 }}>
-                    {pet.breed || 'Mixed'} • {pet.ageYears} yrs
-                    {pet.weightKg ? ` • ${pet.weightKg} kg` : ''}
+                    {pet.breed || 'Mixed'} &bull; {pet.ageYears} yrs
+                    {pet.weightKg ? ` &bull; ${pet.weightKg} kg` : ''}
                   </div>
                 </div>
               </div>

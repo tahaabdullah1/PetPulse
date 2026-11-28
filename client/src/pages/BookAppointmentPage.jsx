@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api.js';
+import { CalendarIcon } from '../components/Icons.jsx';
 
 export function BookAppointmentPage() {
   const [pets, setPets] = useState([]);
@@ -10,6 +11,8 @@ export function BookAppointmentPage() {
   const [reason, setReason] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [booking, setBooking] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const loadAll = async () => {
     try {
@@ -24,6 +27,8 @@ export function BookAppointmentPage() {
       if (petsRes.pets.length > 0 && !petId) setPetId(petsRes.pets[0]._id);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -35,17 +40,20 @@ export function BookAppointmentPage() {
     e.preventDefault();
     setError('');
     setMessage('');
+    setBooking(true);
     try {
       await apiFetch('/api/appointments', {
         method: 'POST',
         body: JSON.stringify({ petId, slotId, reason }),
       });
-      setMessage('Appointment booked!');
+      setMessage('Appointment booked successfully!');
       setReason('');
       setSlotId('');
       loadAll();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setBooking(false);
     }
   };
 
@@ -75,10 +83,24 @@ export function BookAppointmentPage() {
 
       <div className="card">
         <h3>New Booking</h3>
-        {pets.length === 0 ? (
-          <p className="muted">Add a pet on the My Pets page before booking.</p>
+        {loading ? (
+          <div>
+            <div className="skeleton skeleton-line" style={{ width: '100%', height: 42 }} />
+            <div className="skeleton skeleton-line" style={{ width: '100%', height: 42, marginTop: 8 }} />
+            <div className="skeleton skeleton-line" style={{ width: '50%', height: 42, marginTop: 8 }} />
+          </div>
+        ) : pets.length === 0 ? (
+          <div className="empty-state" style={{ padding: '20px 16px' }}>
+            <div className="empty-state-icon"><CalendarIcon size={22} /></div>
+            <h4>Register a pet first</h4>
+            <p>Add a pet on the My Pets page before booking an appointment.</p>
+          </div>
         ) : slots.length === 0 ? (
-          <p className="muted">No open slots available right now.</p>
+          <div className="empty-state" style={{ padding: '20px 16px' }}>
+            <div className="empty-state-icon"><CalendarIcon size={22} /></div>
+            <h4>No open slots</h4>
+            <p>No clinic slots are available right now. Check back soon!</p>
+          </div>
         ) : (
           <form onSubmit={handleBook}>
             <div className="grid">
@@ -114,15 +136,21 @@ export function BookAppointmentPage() {
               required
             />
 
-            <button type="submit">Confirm Booking</button>
+            <button type="submit" disabled={booking || !slotId}>
+              {booking ? 'Booking...' : 'Confirm Booking'}
+            </button>
           </form>
         )}
       </div>
 
-      <div className="card">
+      <div className="card" style={{ animationDelay: '0.08s' }}>
         <h3>My Appointments</h3>
         {appointments.length === 0 ? (
-          <div className="muted">No appointments booked yet.</div>
+          <div className="empty-state" style={{ padding: '20px 16px' }}>
+            <div className="empty-state-icon"><CalendarIcon size={22} /></div>
+            <h4>No appointments booked yet</h4>
+            <p>Your booked appointments will appear here once you reserve a slot.</p>
+          </div>
         ) : (
           appointments.map((appt) => (
             <div key={appt._id} className="list-row">

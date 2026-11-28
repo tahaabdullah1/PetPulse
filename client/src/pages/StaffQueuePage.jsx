@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api.js';
+import { CalendarIcon, StethoscopeIcon } from '../components/Icons.jsx';
 
 export function StaffQueuePage() {
   const [appointments, setAppointments] = useState([]);
@@ -7,6 +8,7 @@ export function StaffQueuePage() {
   const [careItems, setCareItems] = useState([]);
   const [visitsByAppt, setVisitsByAppt] = useState({});
   const [activeAppt, setActiveAppt] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   // New slot form
   const [slotStart, setSlotStart] = useState('');
@@ -24,6 +26,7 @@ export function StaffQueuePage() {
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [generating, setGenerating] = useState(false);
 
   const loadAll = async () => {
     try {
@@ -47,6 +50,8 @@ export function StaffQueuePage() {
       setVisitsByAppt(map);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -164,6 +169,7 @@ export function StaffQueuePage() {
   const handleGenerateAI = async (visitId) => {
     setError('');
     setMessage('');
+    setGenerating(true);
     try {
       const res = await apiFetch(`/api/visits/${visitId}/generate-summary`, { method: 'POST' });
       setOwnerSummary(res.visit.ownerSummary || '');
@@ -175,6 +181,8 @@ export function StaffQueuePage() {
       await loadAll();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setGenerating(false);
     }
   };
 
@@ -205,6 +213,9 @@ export function StaffQueuePage() {
   };
 
   const activeVisit = activeAppt ? visitsByAppt[activeAppt._id] : null;
+  const bookedCount = appointments.filter((a) => a.status === 'Booked').length;
+  const completedCount = appointments.filter((a) => a.status === 'Completed').length;
+  const openSlots = slots.filter((s) => s.status === 'Available').length;
 
   return (
     <div>
@@ -214,22 +225,22 @@ export function StaffQueuePage() {
           <p className="page-subtitle">Manage clinic slots, daily queue, clinical notes &amp; AI summaries</p>
         </div>
         <button type="button" className="secondary" onClick={handleRunReminders}>
-          Run Reminder Sweep Now
+          Run Reminder Sweep
         </button>
       </div>
 
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label">Booked Queue</div>
-          <div className="kpi-value">{appointments.filter((a) => a.status === 'Booked').length}</div>
+          <div className="kpi-value">{bookedCount}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Completed Visits</div>
-          <div className="kpi-value">{appointments.filter((a) => a.status === 'Completed').length}</div>
+          <div className="kpi-value">{completedCount}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Open Slots</div>
-          <div className="kpi-value">{slots.filter((s) => s.status === 'Available').length}</div>
+          <div className="kpi-value">{openSlots}</div>
         </div>
       </div>
 
@@ -239,20 +250,39 @@ export function StaffQueuePage() {
       {/* 1. Appointment Queue */}
       <div className="card">
         <h3>Clinic Appointment Queue</h3>
-        {appointments.length === 0 ? (
-          <p className="muted">No appointments yet.</p>
+        {loading ? (
+          <div>
+            <div className="skeleton skeleton-line" style={{ width: '100%' }} />
+            <div className="skeleton skeleton-line" style={{ width: '80%' }} />
+            <div className="skeleton skeleton-line" style={{ width: '60%' }} />
+          </div>
+        ) : appointments.length === 0 ? (
+          <div className="empty-state" style={{ padding: '24px 16px' }}>
+            <div className="empty-state-icon">
+              <StethoscopeIcon size={24} />
+            </div>
+            <h4>No appointments yet</h4>
+            <p>Appointments will appear here once pet owners book their visits.</p>
+          </div>
         ) : (
-          appointments.map((appt) => {
+          appointments.map((appt, idx) => {
             const visit = visitsByAppt[appt._id];
             return (
-              <div key={appt._id} className="list-row">
+              <div
+                key={appt._id}
+                className="list-row"
+                style={{
+                  animation: `slideInRight var(--duration-slow) var(--ease-out) both`,
+                  animationDelay: `${idx * 0.04}s`,
+                }}
+              >
                 <div>
                   <strong>
                     {appt.petId?.name} ({appt.petId?.species})
                   </strong>{' '}
                   — {appt.reason}
                   <div className="muted">
-                    Owner: {appt.ownerId?.name} •{' '}
+                    Owner: {appt.ownerId?.name} &bull;{' '}
                     {appt.slotId?.startTime
                       ? new Date(appt.slotId.startTime).toLocaleString()
                       : 'N/A'}
@@ -260,7 +290,11 @@ export function StaffQueuePage() {
                 </div>
                 <div className="row">
                   <span className="badge">{appt.status}</span>
-                  {visit?.isApproved && <span className="badge">Approved</span>}
+                  {visit?.isApproved && (
+                    <span className="badge" style={{ background: 'var(--success-bg)', color: 'var(--success)', borderColor: 'rgba(22,163,74,0.15)' }}>
+                      Approved
+                    </span>
+                  )}
                   {appt.status === 'Booked' && !appt.confirmedByStaff && (
                     <button
                       type="button"
@@ -285,7 +319,7 @@ export function StaffQueuePage() {
       {/* 2. Visit & AI Summary Editor */}
       {activeAppt && (
         <div className="card card-accent">
-          <div className="space-between" style={{ marginBottom: 12 }}>
+          <div className="space-between" style={{ marginBottom: 14 }}>
             <h3 style={{ margin: 0 }}>
               Visit Editor: {activeAppt.petId?.name} ({activeAppt.reason})
             </h3>
@@ -326,13 +360,16 @@ export function StaffQueuePage() {
                   </button>
                 </div>
                 {medications.length > 0 && (
-                  <ul>
-                    {medications.map((m, i) => (
-                      <li key={i}>
-                        {m.name} {m.instructions ? `— ${m.instructions}` : ''}
-                      </li>
-                    ))}
-                  </ul>
+                  <div style={{ padding: '10px 14px', background: 'var(--surface-subtle)', borderRadius: 'var(--radius-sm)', marginBottom: 14 }}>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {medications.map((m, i) => (
+                        <li key={i} style={{ marginBottom: 3, fontSize: '0.9rem' }}>
+                          <strong>{m.name}</strong>
+                          {m.instructions ? ` — ${m.instructions}` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
 
                 <label>Preventive Care Plan (Auto-calculates next due date)</label>
@@ -348,7 +385,7 @@ export function StaffQueuePage() {
                       </option>
                     ))}
                   </select>
-                  <label className="row" style={{ marginBottom: 0, fontWeight: 500 }}>
+                  <label className="row" style={{ marginBottom: 0, fontWeight: 500, gap: 4, cursor: 'pointer' }}>
                     <input
                       type="checkbox"
                       style={{ width: 'auto', margin: 0 }}
@@ -358,18 +395,22 @@ export function StaffQueuePage() {
                     Vet Confirmed
                   </label>
                   <button type="button" className="secondary" onClick={addCareItem}>
-                    + Add Care Item
+                    + Care Item
                   </button>
                 </div>
                 {preventiveCare.length > 0 && (
-                  <ul>
-                    {preventiveCare.map((c, i) => (
-                      <li key={i}>
-                        {c.itemName} (every {c.intervalDays} days){' '}
-                        {c.confirmedByVet ? '• Vet Confirmed' : '• Unconfirmed'}
-                      </li>
-                    ))}
-                  </ul>
+                  <div style={{ padding: '10px 14px', background: 'var(--badge-bg)', borderRadius: 'var(--radius-sm)', marginBottom: 14 }}>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {preventiveCare.map((c, i) => (
+                        <li key={i} style={{ marginBottom: 3, fontSize: '0.9rem' }}>
+                          <strong>{c.itemName}</strong> (every {c.intervalDays} days){' '}
+                          <span className="badge" style={{ marginLeft: 4, fontSize: '0.7rem' }}>
+                            {c.confirmedByVet ? 'Vet Confirmed' : 'Unconfirmed'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </>
             )}
@@ -380,8 +421,9 @@ export function StaffQueuePage() {
                   <button
                     type="button"
                     onClick={() => handleGenerateAI(activeVisit._id)}
+                    disabled={generating}
                   >
-                    Generate AI Summary (Gemini)
+                    {generating ? 'Generating...' : 'Generate AI Summary (Gemini)'}
                   </button>
                 </div>
 
@@ -398,7 +440,7 @@ export function StaffQueuePage() {
               </>
             )}
 
-            <div className="row">
+            <div className="row" style={{ marginTop: 4 }}>
               <button type="submit">{activeVisit ? 'Save Draft' : 'Save Visit Record'}</button>
               {activeVisit && !activeVisit.isApproved && (
                 <button
@@ -415,7 +457,7 @@ export function StaffQueuePage() {
       )}
 
       {/* 3. Availability Slots */}
-      <div className="card">
+      <div className="card" style={{ animationDelay: '0.1s' }}>
         <h3>Create Availability Slot</h3>
         <form onSubmit={handleCreateSlot}>
           <div className="grid">
@@ -443,27 +485,36 @@ export function StaffQueuePage() {
           <button type="submit">Add Slot</button>
         </form>
 
-        <h4 style={{ marginTop: 18 }}>All Slots</h4>
-        {slots.map((s) => (
-          <div
-            key={s._id}
-            className="space-between"
-            style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}
-          >
-            <span>
-              {new Date(s.startTime).toLocaleString()} &rarr;{' '}
-              {new Date(s.endTime).toLocaleTimeString()}
-            </span>
-            <div className="row">
-              <span className="badge">{s.status}</span>
-              {s.status !== 'Booked' && (
-                <button type="button" className="danger" onClick={() => handleDeleteSlot(s._id)}>
-                  Delete
-                </button>
-              )}
+        <h4 className="section-title" style={{ marginTop: 20 }}>
+          <CalendarIcon size={16} /> All Slots
+        </h4>
+        {slots.length === 0 ? (
+          <div className="muted" style={{ padding: '8px 0' }}>No slots created yet.</div>
+        ) : (
+          slots.map((s, idx) => (
+            <div
+              key={s._id}
+              className="list-row"
+              style={{
+                animation: `slideInRight var(--duration-slow) var(--ease-out) both`,
+                animationDelay: `${idx * 0.03}s`,
+              }}
+            >
+              <span style={{ fontSize: '0.9rem' }}>
+                {new Date(s.startTime).toLocaleString()} &rarr;{' '}
+                {new Date(s.endTime).toLocaleTimeString()}
+              </span>
+              <div className="row">
+                <span className="badge">{s.status}</span>
+                {s.status !== 'Booked' && (
+                  <button type="button" className="danger" onClick={() => handleDeleteSlot(s._id)}>
+                    Delete
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );

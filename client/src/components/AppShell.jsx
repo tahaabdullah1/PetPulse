@@ -1,10 +1,11 @@
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
   BellIcon,
   CalendarIcon,
   HeartPulseIcon,
   PawIcon,
+
   SettingsIcon,
   StethoscopeIcon,
 } from './Icons.jsx';
@@ -12,9 +13,11 @@ import {
 export function AppShell({ children }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isAuthRoute = location.pathname === '/login' || location.pathname === '/register';
 
-  // Unauthenticated pages (Login / Register) render full-screen split layout
-  if (!user) {
+  // Auth pages (Login / Register) always render full-screen split layout without sidebar
+  if (!user || isAuthRoute) {
     return <>{children}</>;
   }
 
@@ -24,6 +27,13 @@ export function AppShell({ children }) {
   };
 
   const linkClass = ({ isActive }) => (isActive ? 'side-link active' : 'side-link');
+
+  const portalLabel =
+    user.role === 'admin'
+      ? 'Clinic Administration'
+      : user.role === 'staff'
+        ? 'Veterinary Staff Workspace'
+        : 'Pet Owner Portal';
 
   const navItems = (
     <>
@@ -70,13 +80,19 @@ export function AppShell({ children }) {
             </span>
             PetPulse
           </Link>
+          <div className="sidebar-section-label">Navigation</div>
           <nav className="sidebar-nav">{navItems}</nav>
         </div>
 
         <div className="sidebar-footer">
           <div className="user-chip">
-            <div className="user-chip-name">{user.name}</div>
-            <div className="user-chip-role">{user.role}</div>
+            <div className="user-avatar">
+              {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div className="user-chip-name">{user.name}</div>
+              <div className="user-chip-role">{user.role}</div>
+            </div>
           </div>
           <button type="button" className="ghost-light" onClick={handleLogout}>
             Sign Out
@@ -85,6 +101,16 @@ export function AppShell({ children }) {
       </aside>
 
       <div className="main-area">
+        <header className="topbar">
+          <div className="topbar-context">
+            <span className="live-indicator" aria-hidden="true" />
+            <span>{portalLabel}</span>
+          </div>
+          <div className="row" style={{ gap: 10 }}>
+            <span className="badge">{user.role.toUpperCase()}</span>
+          </div>
+        </header>
+
         <header className="mobile-topbar">
           <Link to="/" className="sidebar-brand" style={{ border: 'none', padding: 0, margin: 0 }}>
             <span className="brand-mark">

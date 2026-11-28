@@ -3,23 +3,6 @@ import { Link, useParams } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { CalendarIcon, CheckCircleIcon, StethoscopeIcon } from '../components/Icons.jsx';
 
-function TimelineDot({ color = 'var(--teal-bright)' }) {
-  return (
-    <span
-      style={{
-        display: 'inline-block',
-        width: 10,
-        height: 10,
-        borderRadius: '50%',
-        background: color,
-        boxShadow: `0 0 0 3px ${color}22`,
-        flexShrink: 0,
-      }}
-      aria-hidden="true"
-    />
-  );
-}
-
 export function PetTimelinePage() {
   const { id } = useParams();
   const [data, setData] = useState(null);
@@ -36,10 +19,10 @@ export function PetTimelinePage() {
     return (
       <div className="card" style={{ padding: 32 }}>
         <div className="row" style={{ marginBottom: 16 }}>
-          <div className="skeleton" style={{ width: 92, height: 92, borderRadius: 'var(--radius-lg)' }} />
+          <div className="skeleton" style={{ width: 104, height: 104, borderRadius: 20 }} />
           <div style={{ flex: 1 }}>
-            <div className="skeleton skeleton-line" style={{ width: '50%' }} />
-            <div className="skeleton skeleton-line" style={{ width: '35%' }} />
+            <div className="skeleton skeleton-line" style={{ width: '45%', height: 22 }} />
+            <div className="skeleton skeleton-line" style={{ width: '30%' }} />
           </div>
         </div>
         <div className="skeleton skeleton-line" style={{ width: '100%' }} />
@@ -49,42 +32,88 @@ export function PetTimelinePage() {
   }
 
   const { pet, appointments, visits } = data;
+  const confirmedCareCount = visits.reduce(
+    (sum, v) => sum + (v.preventiveCare?.filter((c) => c.confirmedByVet).length || 0),
+    0
+  );
 
   return (
     <div>
-      <div style={{ marginBottom: 14 }}>
-        <Link to="/owner" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.9rem' }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      <div style={{ marginBottom: 16 }}>
+        <Link to="/owner" className="back-pill">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
           Back to My Pets
         </Link>
       </div>
 
-      {/* Pet Profile Card */}
-      <div className="card" style={{ animationDelay: '0.05s' }}>
-        <div className="row" style={{ gap: 16 }}>
-          {pet.imageUrl ? (
-            <img src={pet.imageUrl} alt={pet.name} className="pet-photo-lg" />
-          ) : (
-            <div className="pet-avatar-fallback" style={{ width: 92, height: 92, fontSize: '2rem', borderRadius: 'var(--radius-lg)' }}>
-              {pet.name.charAt(0).toUpperCase()}
-            </div>
-          )}
-          <div style={{ flex: 1 }}>
-            <div className="space-between">
-              <h1 className="page-title" style={{ margin: 0 }}>{pet.name}</h1>
-              <span className="badge">{pet.species}</span>
-            </div>
-            <div className="muted" style={{ marginBottom: 0, marginTop: 8 }}>
-              <span className="stat-pill" style={{ marginRight: 6 }}>Breed: {pet.breed || 'N/A'}</span>
-              <span className="stat-pill" style={{ marginRight: 6 }}>Age: {pet.ageYears} yrs</span>
-              {pet.weightKg && <span className="stat-pill">Weight: {pet.weightKg} kg</span>}
+      {/* Hero Pet Profile Header */}
+      <section className="timeline-hero">
+        <div className="space-between" style={{ gap: 20 }}>
+          <div className="row" style={{ gap: 20, flex: 1, minWidth: 240 }}>
+            {pet.imageUrl ? (
+              <img src={pet.imageUrl} alt={pet.name} className="timeline-hero-avatar" />
+            ) : (
+              <div className="timeline-hero-fallback">{pet.name.charAt(0).toUpperCase()}</div>
+            )}
+
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="row" style={{ gap: 10, marginBottom: 4 }}>
+                <h1 className="timeline-hero-title">{pet.name}</h1>
+                <span
+                  className="badge"
+                  style={{
+                    background: 'rgba(255,255,255,0.92)',
+                    color: 'var(--pine-deep)',
+                  }}
+                >
+                  {pet.species}
+                </span>
+              </div>
+
+              <div className="timeline-hero-stats">
+                <span className="timeline-hero-pill">Breed: {pet.breed || 'Mixed'}</span>
+                <span className="timeline-hero-pill">Age: {pet.ageYears} yrs</span>
+                {pet.weightKg && (
+                  <span className="timeline-hero-pill">Weight: {pet.weightKg} kg</span>
+                )}
+              </div>
             </div>
           </div>
+
+          <Link
+            to="/owner/book"
+            className="btn"
+            style={{
+              background: 'rgba(255, 255, 255, 0.95)',
+              color: 'var(--pine-deep)',
+              boxShadow: '0 8px 20px rgba(0, 0, 0, 0.16)',
+            }}
+          >
+            <CalendarIcon size={16} /> Book New Visit
+          </Link>
+        </div>
+      </section>
+
+      {/* Summary KPIs */}
+      <div className="kpi-grid">
+        <div className="kpi-card">
+          <div className="kpi-label">Approved Visits</div>
+          <div className="kpi-value">{visits.length}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Appointments</div>
+          <div className="kpi-value">{appointments.length}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Preventive Care Items</div>
+          <div className="kpi-value">{confirmedCareCount}</div>
         </div>
       </div>
 
-      {/* Approved Visit Summaries */}
-      <h2 className="section-title" style={{ marginTop: 28 }}>
+      {/* Approved Visit Summaries Timeline */}
+      <h2 className="section-title">
         <StethoscopeIcon size={18} /> Approved Visit Summaries
       </h2>
 
@@ -99,54 +128,77 @@ export function PetTimelinePage() {
           </div>
         </div>
       ) : (
-        visits.map((visit, idx) => (
-          <div key={visit._id} className="card" style={{ animationDelay: `${idx * 0.06}s` }}>
-            <div className="space-between" style={{ marginBottom: 10 }}>
-              <div className="row" style={{ gap: 8 }}>
-                <TimelineDot />
-                <strong>Vet: {visit.staffId?.name || 'Clinic Vet'}</strong>
-              </div>
-              <span className="badge">{new Date(visit.createdAt).toLocaleDateString()}</span>
-            </div>
+        <div className="timeline-track">
+          {visits.map((visit, idx) => {
+            const confirmedCare = visit.preventiveCare?.filter((c) => c.confirmedByVet) || [];
+            return (
+              <div key={visit._id} className="timeline-item">
+                <span className="timeline-node" aria-hidden="true" />
+                <div className="card" style={{ marginBottom: 0, animationDelay: `${idx * 0.06}s` }}>
+                  <div className="space-between" style={{ marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid var(--border-subtle)' }}>
+                    <div>
+                      <strong style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.02rem', color: 'var(--pine-deep)' }}>
+                        Dr. {visit.staffId?.name || 'Clinic Vet'}
+                      </strong>
+                      <div className="muted" style={{ fontSize: '0.82rem', marginTop: 2 }}>
+                        Visit recorded on {new Date(visit.createdAt).toLocaleDateString(undefined, {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </div>
+                    </div>
+                    <span className="badge">Vet Approved</span>
+                  </div>
 
-            <p style={{ whiteSpace: 'pre-line', marginTop: 0, lineHeight: 1.65, color: 'var(--text-secondary)' }}>
-              {visit.ownerSummary || visit.clinicalNotes}
-            </p>
+                  <p style={{ whiteSpace: 'pre-line', margin: 0, lineHeight: 1.7, color: 'var(--text)', fontSize: '0.95rem' }}>
+                    {visit.ownerSummary || visit.clinicalNotes}
+                  </p>
 
-            {visit.medications?.length > 0 && (
-              <div style={{ marginTop: 14, padding: '12px 14px', background: 'var(--surface-subtle)', borderRadius: 'var(--radius-sm)' }}>
-                <strong style={{ fontSize: '0.85rem', color: 'var(--pine)' }}>Medications</strong>
-                <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-                  {visit.medications.map((m, i) => (
-                    <li key={i} style={{ marginBottom: 3, fontSize: '0.9rem' }}>
-                      {m.name}
-                      {m.instructions ? <span className="muted"> — {m.instructions}</span> : ''}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+                  {(visit.medications?.length > 0 || confirmedCare.length > 0) && (
+                    <div className="timeline-detail-grid">
+                      {visit.medications?.length > 0 && (
+                        <div className="detail-box-meds">
+                          <strong style={{ fontFamily: 'Outfit, sans-serif', fontSize: '0.84rem', color: '#0369a1', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            Medications
+                          </strong>
+                          <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+                            {visit.medications.map((m, i) => (
+                              <li key={i} style={{ marginBottom: 4, fontSize: '0.9rem', color: 'var(--text)' }}>
+                                <strong>{m.name}</strong>
+                                {m.instructions ? <span className="muted"> — {m.instructions}</span> : ''}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
 
-            {visit.preventiveCare?.filter((c) => c.confirmedByVet).length > 0 && (
-              <div style={{ marginTop: 10, padding: '12px 14px', background: 'var(--badge-bg)', borderRadius: 'var(--radius-sm)' }}>
-                <strong style={{ fontSize: '0.85rem', color: 'var(--badge-text)' }}>Confirmed Preventive Care</strong>
-                <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-                  {visit.preventiveCare
-                    .filter((c) => c.confirmedByVet)
-                    .map((c) => (
-                      <li key={c._id} style={{ marginBottom: 3, fontSize: '0.9rem' }}>
-                        {c.itemName} — Due {new Date(c.nextDueDate).toLocaleDateString()}
-                      </li>
-                    ))}
-                </ul>
+                      {confirmedCare.length > 0 && (
+                        <div className="detail-box-care">
+                          <strong style={{ fontFamily: 'Outfit, sans-serif', fontSize: '0.84rem', color: 'var(--pine)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            Preventive Care Plan
+                          </strong>
+                          <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+                            {confirmedCare.map((c) => (
+                              <li key={c._id} style={{ marginBottom: 4, fontSize: '0.9rem', color: 'var(--text)' }}>
+                                <strong>{c.itemName}</strong>
+                                <span className="muted"> — Due {new Date(c.nextDueDate).toLocaleDateString()}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
-        ))
+            );
+          })}
+        </div>
       )}
 
-      {/* Appointments */}
-      <h2 className="section-title">
+      {/* Appointments History */}
+      <h2 className="section-title" style={{ marginTop: 32 }}>
         <CalendarIcon size={18} /> Appointments
       </h2>
 
@@ -160,21 +212,30 @@ export function PetTimelinePage() {
             <p>Book your first appointment to see it listed here.</p>
           </div>
         ) : (
-          appointments.map((appt) => (
-            <div key={appt._id} className="list-row">
-              <div>
-                <strong>{appt.reason}</strong>
-                <div className="muted">
-                  {appt.slotId?.startTime
-                    ? new Date(appt.slotId.startTime).toLocaleString()
-                    : 'Scheduled slot'}
+          appointments.map((appt) => {
+            const badgeClass =
+              appt.status === 'Cancelled'
+                ? 'badge danger'
+                : appt.status === 'Completed'
+                ? 'badge sky'
+                : 'badge';
+            return (
+              <div key={appt._id} className="list-row">
+                <div>
+                  <strong style={{ fontFamily: 'Outfit, sans-serif', color: 'var(--pine-deep)' }}>
+                    {appt.reason}
+                  </strong>
+                  <div className="muted">
+                    {appt.slotId?.startTime
+                      ? new Date(appt.slotId.startTime).toLocaleString()
+                      : 'Scheduled slot'}
+                    {appt.slotId?.staffId?.name ? ` • ${appt.slotId.staffId.name}` : ''}
+                  </div>
                 </div>
+                <span className={badgeClass}>{appt.status}</span>
               </div>
-              <span className={`badge ${appt.status === 'Cancelled' ? 'danger' : ''}`}>
-                {appt.status}
-              </span>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

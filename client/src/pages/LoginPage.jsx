@@ -76,9 +76,12 @@ export function LoginPage() {
 
       <section className="auth-panel">
         <div className="auth-card">
-          <h2 style={{ marginBottom: 2 }}>Welcome Back</h2>
+          <div className="auth-card-badge">
+            <HeartPulseIcon size={13} /> Clinic Portal Access
+          </div>
+          <h2 style={{ marginBottom: 4 }}>Welcome Back</h2>
           <p className="muted" style={{ marginTop: 0, marginBottom: 22 }}>
-            Sign in to access your PetPulse portal
+            Sign in to manage pets, visits, or clinic schedules
           </p>
 
           {error && <div className="error">{error}</div>}
@@ -135,7 +138,7 @@ export function LoginPage() {
                   Signing in...
                 </span>
               ) : (
-                'Sign In'
+                'Sign In to Portal'
               )}
             </button>
           </form>

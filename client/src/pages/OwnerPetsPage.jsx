@@ -245,31 +245,46 @@ export function OwnerPetsPage() {
               className="card pet-card"
               style={{ animationDelay: `${idx * 0.06}s` }}
             >
-              <div className="row" style={{ marginBottom: 16 }}>
+              <div className="pet-banner">
                 {pet.imageUrl ? (
-                  <img src={pet.imageUrl} alt={pet.name} className="pet-photo" />
+                  <img src={pet.imageUrl} alt={pet.name} className="pet-banner-img" />
                 ) : (
-                  <div className="pet-avatar-fallback">{pet.name.charAt(0).toUpperCase()}</div>
+                  <div className="pet-banner-fallback">{pet.name.charAt(0).toUpperCase()}</div>
                 )}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="space-between">
-                    <h3 style={{ margin: 0, fontSize: '1.05rem' }}>{pet.name}</h3>
-                    <span className="badge">{pet.species}</span>
-                  </div>
-                  <div className="muted" style={{ marginTop: 4 }}>
-                    {pet.breed || 'Mixed'} &bull; {pet.ageYears} yrs
-                    {pet.weightKg ? ` &bull; ${pet.weightKg} kg` : ''}
-                  </div>
-                </div>
+                <div className="pet-banner-overlay" aria-hidden="true" />
+                <span className="pet-species-pill">{pet.species}</span>
               </div>
 
-              <div className="row">
-                <Link to={`/owner/pets/${pet._id}`} className="btn" style={{ flex: 1 }}>
-                  Health Timeline
-                </Link>
-                <button type="button" className="danger" onClick={() => handleDelete(pet._id)}>
-                  Delete
-                </button>
+              <div className="pet-card-body">
+                <h3 className="pet-card-name">{pet.name}</h3>
+
+                <div className="pet-meta-grid">
+                  <div className="pet-meta-box">
+                    <div className="pet-meta-label">Breed</div>
+                    <div className="pet-meta-value" title={pet.breed || 'Mixed'}>
+                      {pet.breed || 'Mixed'}
+                    </div>
+                  </div>
+                  <div className="pet-meta-box">
+                    <div className="pet-meta-label">Age</div>
+                    <div className="pet-meta-value">{pet.ageYears} yrs</div>
+                  </div>
+                  <div className="pet-meta-box">
+                    <div className="pet-meta-label">Weight</div>
+                    <div className="pet-meta-value">
+                      {pet.weightKg ? `${pet.weightKg} kg` : '—'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="row" style={{ marginTop: 'auto' }}>
+                  <Link to={`/owner/pets/${pet._id}`} className="btn" style={{ flex: 1 }}>
+                    Health Timeline
+                  </Link>
+                  <button type="button" className="danger" onClick={() => handleDelete(pet._id)}>
+                    Delete
+                  </button>
+                </div>
               </div>
             </div>
           ))}

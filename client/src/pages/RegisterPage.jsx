@@ -70,7 +70,10 @@ export function RegisterPage() {
 
       <section className="auth-panel">
         <div className="auth-card">
-          <h2 style={{ marginBottom: 2 }}>Create Owner Account</h2>
+          <div className="auth-card-badge">
+            <HeartPulseIcon size={13} /> Pet Owner Onboarding
+          </div>
+          <h2 style={{ marginBottom: 4 }}>Create Owner Account</h2>
           <p className="muted" style={{ marginTop: 0, marginBottom: 22 }}>
             Get started with your pet health portal
           </p>

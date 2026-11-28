@@ -1,0 +1,38 @@
+import mongoose from 'mongoose';
+
+/**
+ * User account for Pet Owners, Vet/Staff, and Clinic Admins.
+ */
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
+    passwordHash: {
+      type: String,
+      required: true,
+    },
+    role: {
+      type: String,
+      enum: ['owner', 'staff', 'admin'],
+      default: 'owner',
+    },
+    reminderPreferences: {
+      inApp: { type: Boolean, default: true },
+      email: { type: Boolean, default: false },
+      daysBefore: { type: Number, default: 3, min: 1, max: 30 },
+    },
+  },
+  { timestamps: true }
+);
+
+export default mongoose.model('User', userSchema);

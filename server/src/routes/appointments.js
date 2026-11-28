@@ -1,0 +1,139 @@
+import { Router } from 'express';
+import Appointment from '../models/Appointment.js';
+import AvailabilitySlot from '../models/AvailabilitySlot.js';
+import Pet from '../models/Pet.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+
+const router = Router();
+
+router.use(requireAuth);
+
+// GET /api/appointments — Owners see their own; Staff/Admin see clinic queue (optional ?status=Booked&date=YYYY-MM-DD)
+router.get('/', async (req, res, next) => {
+  try {
+    const filter = req.user.role === 'owner' ? { ownerId: req.user._id } : {};
+
+    if (req.query.status) {
+      filter.status = req.query.status;
+    }
+
+    let appointments = await Appointment.find(filter)
+      .populate('petId', 'name species breed ageYears')
+      .populate('ownerId', 'name email')
+      .populate({
+        path: 'slotId',
+        select: 'startTime endTime status staffId',
+        populate: { path: 'staffId', select: 'name' },
+      })
+      .sort({ createdAt: -1 });
+
+    if (req.query.date) {
+      const targetDay = req.query.date; // YYYY-MM-DD
+      appointments = appointments.filter((appt) => {
+        if (!appt.slotId?.startTime) return false;
+        return appt.slotId.startTime.toISOString().slice(0, 10) === targetDay;
+      });
+    }
+
+    res.json({ appointments });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/appointments — Atomic slot lock ensures zero double-bookings
+router.post('/', requireRole('owner'), async (req, res, next) => {
+  let lockedSlot = null;
+  try {
+    const { slotId, petId, reason } = req.body;
+    if (!slotId || !petId || !reason) {
+      return res.status(400).json({ error: 'slotId, petId, and reason are required' });
+    }
+
+    const pet = await Pet.findById(petId);
+    if (!pet || !pet.ownerId.equals(req.user._id)) {
+      return res.status(403).json({ error: 'You can only book appointments for your own pets' });
+    }
+
+    // Atomic check-and-lock: only succeeds if the slot is currently Available
+    lockedSlot = await AvailabilitySlot.findOneAndUpdate(
+      { _id: slotId, status: 'Available' },
+      { $set: { status: 'Booked' } },
+      { new: true }
+    );
+
+    if (!lockedSlot) {
+      return res.status(409).json({ error: 'Slot is no longer available' });
+    }
+
+    const appointment = await Appointment.create({
+      slotId: lockedSlot._id,
+      petId: pet._id,
+      ownerId: req.user._id,
+      reason: reason.trim(),
+      status: 'Booked',
+    });
+
+    res.status(201).json({ appointment });
+  } catch (err) {
+    // Roll back slot lock if appointment creation failed (e.g., duplicate key 11000)
+    if (lockedSlot) {
+      await AvailabilitySlot.findByIdAndUpdate(lockedSlot._id, {
+        $set: { status: 'Available' },
+      });
+    }
+    if (err.code === 11000) {
+      return res.status(409).json({ error: 'Slot is already booked' });
+    }
+    next(err);
+  }
+});
+
+// PATCH /api/appointments/:id/cancel — Owner or Staff/Admin cancels a Booked appointment and frees the slot
+router.patch('/:id/cancel', async (req, res, next) => {
+  try {
+    const appointment = await Appointment.findById(req.params.id);
+    if (!appointment) {
+      return res.status(404).json({ error: 'Appointment not found' });
+    }
+    if (req.user.role === 'owner' && !appointment.ownerId.equals(req.user._id)) {
+      return res.status(403).json({ error: 'Forbidden: not your appointment' });
+    }
+    if (appointment.status !== 'Booked') {
+      return res.status(400).json({ error: `Cannot cancel a ${appointment.status} appointment` });
+    }
+
+    appointment.status = 'Cancelled';
+    await appointment.save();
+
+    await AvailabilitySlot.findByIdAndUpdate(appointment.slotId, {
+      $set: { status: 'Available' },
+    });
+
+    res.json({ appointment });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/appointments/:id/confirm — Staff/Admin confirms an appointment
+router.patch('/:id/confirm', requireRole('staff', 'admin'), async (req, res, next) => {
+  try {
+    const appointment = await Appointment.findById(req.params.id);
+    if (!appointment) {
+      return res.status(404).json({ error: 'Appointment not found' });
+    }
+    if (appointment.status !== 'Booked') {
+      return res.status(400).json({ error: 'Only booked appointments can be confirmed' });
+    }
+
+    appointment.confirmedByStaff = true;
+    await appointment.save();
+
+    res.json({ appointment });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

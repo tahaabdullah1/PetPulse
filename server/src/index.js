@@ -1,0 +1,83 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import mongoose from 'mongoose';
+import session from 'express-session';
+import MongoStore from 'connect-mongo';
+import authRoutes from './routes/auth.js';
+import petRoutes from './routes/pets.js';
+import slotRoutes from './routes/slots.js';
+import appointmentRoutes from './routes/appointments.js';
+import adminRoutes from './routes/admin.js';
+import visitRoutes from './routes/visits.js';
+import reminderRoutes from './routes/reminders.js';
+import { startReminderCron } from './services/reminderService.js';
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+const MONGO_URI = process.env.MONGO_URI;
+
+if (!MONGO_URI) {
+  console.error('Missing MONGO_URI in .env. Copy .env.example to .env and fill in your MongoDB Atlas URI.');
+  process.exit(1);
+}
+
+app.use(
+  cors({
+    origin: CLIENT_URL,
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: '2mb' }));
+
+app.use(
+  session({
+    name: 'petpulse.sid',
+    secret: process.env.SESSION_SECRET || 'dev_secret_change_me',
+    resave: false,
+    saveUninitialized: false,
+    store: MongoStore.create({ mongoUrl: MONGO_URI }),
+    cookie: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
+    },
+  })
+);
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', service: 'petpulse-server' });
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/pets', petRoutes);
+app.use('/api/slots', slotRoutes);
+app.use('/api/appointments', appointmentRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/visits', visitRoutes);
+app.use('/api/reminders', reminderRoutes);
+
+// Central error handler
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  const status = err.status || 500;
+  res.status(status).json({ error: err.message || 'Internal server error' });
+});
+
+async function start() {
+  try {
+    await mongoose.connect(MONGO_URI);
+    console.log('Connected to MongoDB');
+    startReminderCron();
+    app.listen(PORT, () => {
+      console.log(`PetPulse server running on http://localhost:${PORT}`);
+    });
+  } catch (err) {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  }
+}
+
+start();

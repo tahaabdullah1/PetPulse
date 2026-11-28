@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
@@ -5,7 +6,6 @@ import {
   CalendarIcon,
   HeartPulseIcon,
   PawIcon,
-
   SettingsIcon,
   StethoscopeIcon,
 } from './Icons.jsx';
@@ -14,6 +14,7 @@ export function AppShell({ children }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isAuthRoute = location.pathname === '/login' || location.pathname === '/register';
 
   // Auth pages (Login / Register) always render full-screen split layout without sidebar
@@ -22,9 +23,12 @@ export function AppShell({ children }) {
   }
 
   const handleLogout = async () => {
+    setMobileMenuOpen(false);
     await logout();
     navigate('/login');
   };
+
+  const closeMobileMenu = () => setMobileMenuOpen(false);
 
   const linkClass = ({ isActive }) => (isActive ? 'side-link active' : 'side-link');
 
@@ -32,37 +36,37 @@ export function AppShell({ children }) {
     user.role === 'admin'
       ? 'Clinic Administration'
       : user.role === 'staff'
-        ? 'Veterinary Staff Workspace'
-        : 'Pet Owner Portal';
+      ? 'Veterinary Staff Workspace'
+      : 'Pet Owner Portal';
 
   const navItems = (
     <>
       {user.role === 'owner' && (
         <>
-          <NavLink to="/owner" end className={linkClass}>
+          <NavLink to="/owner" end className={linkClass} onClick={closeMobileMenu}>
             <PawIcon /> My Pets
           </NavLink>
-          <NavLink to="/owner/book" className={linkClass}>
+          <NavLink to="/owner/book" className={linkClass} onClick={closeMobileMenu}>
             <CalendarIcon /> Book Visit
           </NavLink>
-          <NavLink to="/owner/reminders" className={linkClass}>
+          <NavLink to="/owner/reminders" className={linkClass} onClick={closeMobileMenu}>
             <BellIcon /> Reminders
           </NavLink>
         </>
       )}
 
       {user.role === 'staff' && (
-        <NavLink to="/staff" className={linkClass}>
+        <NavLink to="/staff" className={linkClass} onClick={closeMobileMenu}>
           <StethoscopeIcon /> Staff Queue
         </NavLink>
       )}
 
       {user.role === 'admin' && (
         <>
-          <NavLink to="/admin" className={linkClass}>
+          <NavLink to="/admin" className={linkClass} onClick={closeMobileMenu}>
             <SettingsIcon /> Admin Portal
           </NavLink>
-          <NavLink to="/staff" className={linkClass}>
+          <NavLink to="/staff" className={linkClass} onClick={closeMobileMenu}>
             <StethoscopeIcon /> Staff Queue
           </NavLink>
         </>
@@ -111,22 +115,71 @@ export function AppShell({ children }) {
           </div>
         </header>
 
-        <header className="mobile-topbar">
-          <Link to="/" className="sidebar-brand" style={{ border: 'none', padding: 0, margin: 0 }}>
-            <span className="brand-mark">
-              <HeartPulseIcon size={18} />
-            </span>
-            PetPulse
-          </Link>
-          <div className="row" style={{ gap: 8 }}>
-            {navItems}
-            <button type="button" className="ghost-light" onClick={handleLogout}>
-              Sign Out
+        <header className="mobile-header">
+          <div className="mobile-topbar">
+            <Link to="/" className="mobile-brand" onClick={closeMobileMenu}>
+              <span className="brand-mark" style={{ width: 32, height: 32 }}>
+                <HeartPulseIcon size={17} />
+              </span>
+              PetPulse
+            </Link>
+
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+            >
+              {mobileMenuOpen ? (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              ) : (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              )}
             </button>
           </div>
+
+          {mobileMenuOpen && (
+            <div className="mobile-drawer">
+              <nav className="mobile-drawer-nav" aria-label="Mobile navigation">
+                {navItems}
+              </nav>
+              <div className="mobile-drawer-footer">
+                <div className="user-chip" style={{ flex: 1 }}>
+                  <div className="user-avatar">
+                    {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="user-chip-name">{user.name}</div>
+                    <div className="user-chip-role">{user.role}</div>
+                  </div>
+                </div>
+                <button type="button" className="ghost-light" onClick={handleLogout}>
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          )}
         </header>
 
         <main className="workspace">{children}</main>
+
+        <footer className="app-footer">
+          <div className="app-footer-inner">
+            <div className="app-footer-brand">
+              <HeartPulseIcon size={15} />
+              <span>PetPulse</span>
+              <span className="muted">&bull; Veterinary Clinic Portal</span>
+            </div>
+            <div className="app-footer-meta muted">
+              Calm, connected pet care &bull; &copy; {new Date().getFullYear()}
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
   );

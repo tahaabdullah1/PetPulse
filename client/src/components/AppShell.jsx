@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
+  AlertTriangleIcon,
   BellIcon,
   CalendarIcon,
   HeartPulseIcon,
@@ -51,6 +52,9 @@ export function AppShell({ children }) {
           </NavLink>
           <NavLink to="/owner/reminders" className={linkClass} onClick={closeMobileMenu}>
             <BellIcon /> Reminders
+          </NavLink>
+          <NavLink to="/owner/symptoms" className={linkClass} onClick={closeMobileMenu}>
+            <AlertTriangleIcon /> Symptom Check
           </NavLink>
         </>
       )}

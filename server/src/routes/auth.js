@@ -40,7 +40,10 @@ router.post('/register', async (req, res, next) => {
     });
 
     req.session.userId = user._id;
-    res.status(201).json({ user: formatUser(user) });
+    req.session.save((err) => {
+      if (err) return next(err);
+      res.status(201).json({ user: formatUser(user) });
+    });
   } catch (err) {
     next(err);
   }
@@ -68,7 +71,10 @@ router.post('/login', async (req, res, next) => {
     }
 
     req.session.userId = user._id;
-    res.json({ user: formatUser(user) });
+    req.session.save((err) => {
+      if (err) return next(err);
+      res.json({ user: formatUser(user) });
+    });
   } catch (err) {
     next(err);
   }
@@ -104,7 +110,10 @@ router.post('/google', async (req, res, next) => {
         await user.save();
       }
       req.session.userId = user._id;
-      return res.json({ user: formatUser(user) });
+      return req.session.save((err) => {
+        if (err) return next(err);
+        res.json({ user: formatUser(user) });
+      });
     }
 
     user = await User.create({
@@ -116,7 +125,10 @@ router.post('/google', async (req, res, next) => {
     });
 
     req.session.userId = user._id;
-    res.status(201).json({ user: formatUser(user) });
+    req.session.save((err) => {
+      if (err) return next(err);
+      res.status(201).json({ user: formatUser(user) });
+    });
   } catch (err) {
     next(err);
   }

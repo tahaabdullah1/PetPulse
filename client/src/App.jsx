@@ -8,6 +8,7 @@ import { OwnerPetsPage } from './pages/OwnerPetsPage.jsx';
 import { PetTimelinePage } from './pages/PetTimelinePage.jsx';
 import { BookAppointmentPage } from './pages/BookAppointmentPage.jsx';
 import { RemindersPage } from './pages/RemindersPage.jsx';
+import { SymptomGuidancePage } from './pages/SymptomGuidancePage.jsx';
 import { StaffQueuePage } from './pages/StaffQueuePage.jsx';
 import { AdminPortalPage } from './pages/AdminPortalPage.jsx';
 
@@ -59,6 +60,14 @@ export default function App() {
               element={
                 <ProtectedRoute roles={['owner']}>
                   <RemindersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/owner/symptoms"
+              element={
+                <ProtectedRoute roles={['owner']}>
+                  <SymptomGuidancePage />
                 </ProtectedRoute>
               }
             />

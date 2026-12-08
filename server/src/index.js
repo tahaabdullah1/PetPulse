@@ -11,6 +11,7 @@ import appointmentRoutes from './routes/appointments.js';
 import adminRoutes from './routes/admin.js';
 import visitRoutes from './routes/visits.js';
 import reminderRoutes from './routes/reminders.js';
+import guidanceRoutes from './routes/guidance.js';
 import Appointment from './models/Appointment.js';
 import AvailabilitySlot from './models/AvailabilitySlot.js';
 import { startReminderCron } from './services/reminderService.js';
@@ -65,6 +66,7 @@ app.use('/api/appointments', appointmentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/visits', visitRoutes);
 app.use('/api/reminders', reminderRoutes);
+app.use('/api/guidance', guidanceRoutes);
 
 // Central error handler
 app.use((err, _req, res, _next) => {

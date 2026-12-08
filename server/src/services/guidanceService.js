@@ -1,0 +1,124 @@
+import { GoogleGenAI } from '@google/genai';
+
+const EMERGENCY_KEYWORDS = [
+  'bleeding',
+  'seizure',
+  'unconscious',
+  'not breathing',
+  'difficulty breathing',
+  'choking',
+  'poison',
+  'toxin',
+  'chocolate',
+  'collapse',
+  'bloat',
+  'hit by',
+];
+
+const URGENT_KEYWORDS = [
+  'vomiting',
+  'diarrhea',
+  'fever',
+  'limping',
+  'not eating',
+  'lethargy',
+  'pain',
+  'swelling',
+  'eye',
+  'ear',
+  'cough',
+];
+
+/**
+ * Rule-based fallback triage when Gemini API is unavailable or unconfigured.
+ */
+function buildFallbackGuidance({ species, ageYears, symptoms }) {
+  const lower = symptoms.toLowerCase();
+  const isEmergency = EMERGENCY_KEYWORDS.some((kw) => lower.includes(kw));
+  const isUrgent = !isEmergency && URGENT_KEYWORDS.some((kw) => lower.includes(kw));
+
+  const urgency = isEmergency ? 'Emergency' : isUrgent ? 'Urgent' : 'Routine';
+
+  const summary = isEmergency
+    ? `The symptoms described for your ${ageYears ? `${ageYears}-year-old ` : ''}${species} include potential emergency warning signs. Immediate veterinary evaluation is strongly recommended.`
+    : isUrgent
+    ? `Your ${species} is showing symptoms that should be evaluated by a veterinarian soon (within 24 hours) to prevent worsening discomfort.`
+    : `Based on your description, these signs appear suitable for a standard clinic checkup unless they worsen.`;
+
+  const redFlags = [
+    'Repeated vomiting or inability to keep water down',
+    'Difficulty breathing, pale gums, or extreme weakness/collapse',
+    'Active bleeding, seizures, or sudden severe pain',
+  ];
+
+  const nextSteps = isEmergency
+    ? [
+        'Contact an emergency veterinary clinic immediately and head in safely.',
+        'Do not give human medications or force food/water.',
+        'Keep your pet calm and warm during transport.',
+      ]
+    : [
+        'Book an appointment slot through PetPulse for a hands-on vet exam.',
+        'Ensure fresh water is available and monitor appetite, energy, and bathroom habits.',
+        'Note when symptoms started so you can share exact details with the vet.',
+      ];
+
+  return {
+    urgency,
+    summary,
+    redFlags,
+    nextSteps,
+    disclaimer:
+      'This guidance is for triage support only and is not a veterinary diagnosis or prescription.',
+    usedFallback: true,
+  };
+}
+
+/**
+ * Assesses pet symptoms for urgency and red flags using Gemini AI with strict non-prescribing guardrails.
+ */
+export async function assessSymptoms({ species, ageYears, symptoms }) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'your_google_ai_studio_api_key') {
+    return buildFallbackGuidance({ species, ageYears, symptoms });
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const prompt = [
+      'You are a veterinary triage assistant helping a pet owner decide urgency.',
+      'STRICT SAFETY RULES:',
+      '1. NEVER prescribe medications, suggest drug names, or give dosages.',
+      '2. NEVER provide a definitive medical diagnosis.',
+      '3. Return ONLY valid JSON with keys: urgency ("Emergency" | "Urgent" | "Routine"), summary (string), redFlags (array of 3 short strings), nextSteps (array of 3 short strings).',
+      '',
+      `Species: ${species}`,
+      `Age (years): ${ageYears ?? 'Unknown'}`,
+      `Reported Symptoms: ${symptoms}`,
+    ].join('\n');
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+      config: { responseMimeType: 'application/json' },
+    });
+
+    const parsed = JSON.parse(response?.text || '{}');
+    if (!['Emergency', 'Urgent', 'Routine'].includes(parsed.urgency) || !parsed.summary) {
+      throw new Error('Incomplete AI guidance response');
+    }
+
+    return {
+      urgency: parsed.urgency,
+      summary: parsed.summary,
+      redFlags: Array.isArray(parsed.redFlags) ? parsed.redFlags : [],
+      nextSteps: Array.isArray(parsed.nextSteps) ? parsed.nextSteps : [],
+      disclaimer:
+        'This guidance is for triage support only and is not a veterinary diagnosis or prescription.',
+      usedFallback: false,
+    };
+  } catch (err) {
+    console.warn('Gemini symptom guidance failed, using fallback:', err.message);
+    return buildFallbackGuidance({ species, ageYears, symptoms });
+  }
+}

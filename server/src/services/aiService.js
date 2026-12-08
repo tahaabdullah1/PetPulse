@@ -30,6 +30,30 @@ function buildFallbackSummary({ petName, clinicalNotes, medications, preventiveC
  * Falls back gracefully to a structured template if Gemini fails or no key is configured.
  */
 export async function generateVisitSummary({ petName, species, clinicalNotes, medications, preventiveCare }) {
+  // 1. Optional n8n Webhook integration (when N8N_SUMMARY_WEBHOOK_URL is configured)
+  const n8nUrl = process.env.N8N_SUMMARY_WEBHOOK_URL;
+  if (n8nUrl) {
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (process.env.N8N_WEBHOOK_SECRET) {
+        headers['x-n8n-secret'] = process.env.N8N_WEBHOOK_SECRET;
+      }
+      const n8nRes = await fetch(n8nUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ petName, species, clinicalNotes, medications, preventiveCare }),
+      });
+      const n8nData = await n8nRes.json().catch(() => ({}));
+      const n8nText = (n8nData.summary || n8nData.text || n8nData.output || '').trim();
+      if (n8nRes.ok && n8nText) {
+        return { summary: n8nText, usedFallback: false };
+      }
+    } catch (err) {
+      console.warn('n8n summary webhook failed, falling back:', err.message);
+    }
+  }
+
+  // 2. Direct Gemini API fallback
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'your_google_ai_studio_api_key') {
     return {

@@ -10,6 +10,8 @@ export function RemindersPage() {
   const [prefs, setPrefs] = useState({
     inApp: user?.reminderPreferences?.inApp ?? true,
     email: user?.reminderPreferences?.email ?? false,
+    whatsapp: user?.reminderPreferences?.whatsapp ?? false,
+    phone: user?.phone || '',
     daysBefore: user?.reminderPreferences?.daysBefore ?? 3,
   });
   const [savedMsg, setSavedMsg] = useState('');
@@ -119,16 +121,52 @@ export function RemindersPage() {
             Enable Email Reminders (when clinic SMTP is configured)
           </label>
 
-          <label htmlFor="days-before">Notify Me Days Before Due Date</label>
-          <input
-            id="days-before"
-            type="number"
-            min="1"
-            max="30"
-            value={prefs.daysBefore}
-            onChange={(e) => setPrefs({ ...prefs, daysBefore: e.target.value })}
-            style={{ maxWidth: 160 }}
-          />
+          <label
+            className="row"
+            style={{
+              fontWeight: 500,
+              marginBottom: 14,
+              gap: 8,
+              cursor: 'pointer',
+              padding: '8px 10px',
+              borderRadius: 'var(--radius-sm)',
+              background: prefs.whatsapp ? 'var(--badge-bg)' : 'transparent',
+              border: `1.5px solid ${prefs.whatsapp ? 'rgba(15,118,110,0.15)' : 'var(--border)'}`,
+              transition: 'all 0.2s ease',
+            }}
+          >
+            <input
+              type="checkbox"
+              style={{ width: 'auto', minHeight: 'auto', margin: 0 }}
+              checked={prefs.whatsapp}
+              onChange={(e) => setPrefs({ ...prefs, whatsapp: e.target.checked })}
+            />
+            Enable WhatsApp Reminders (via WAHA)
+          </label>
+
+          <div className="grid" style={{ maxWidth: 460 }}>
+            <div>
+              <label htmlFor="wa-phone">WhatsApp Number (with country code)</label>
+              <input
+                id="wa-phone"
+                type="tel"
+                placeholder="e.g., 923001234567"
+                value={prefs.phone}
+                onChange={(e) => setPrefs({ ...prefs, phone: e.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="days-before">Notify Days Before Due</label>
+              <input
+                id="days-before"
+                type="number"
+                min="1"
+                max="30"
+                value={prefs.daysBefore}
+                onChange={(e) => setPrefs({ ...prefs, daysBefore: e.target.value })}
+              />
+            </div>
+          </div>
 
           <div>
             <button type="submit" disabled={saving}>

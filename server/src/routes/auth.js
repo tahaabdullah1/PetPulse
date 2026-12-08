@@ -10,6 +10,7 @@ function formatUser(user) {
     id: user._id,
     name: user.name,
     email: user.email,
+    phone: user.phone || '',
     role: user.role,
     reminderPreferences: user.reminderPreferences,
   };
@@ -150,13 +151,15 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({ user: formatUser(req.user) });
 });
 
-// PATCH /api/auth/preferences — Update logged-in user's reminder preferences
+// PATCH /api/auth/preferences — Update logged-in user's reminder preferences & WhatsApp phone
 router.patch('/preferences', requireAuth, async (req, res, next) => {
   try {
-    const { inApp, email, daysBefore } = req.body;
+    const { inApp, email, whatsapp, phone, daysBefore } = req.body;
     const updates = {};
     if (typeof inApp === 'boolean') updates['reminderPreferences.inApp'] = inApp;
     if (typeof email === 'boolean') updates['reminderPreferences.email'] = email;
+    if (typeof whatsapp === 'boolean') updates['reminderPreferences.whatsapp'] = whatsapp;
+    if (typeof phone === 'string') updates.phone = phone.replace(/[^\d+]/g, '').trim();
     if (typeof daysBefore === 'number' && daysBefore >= 1 && daysBefore <= 30) {
       updates['reminderPreferences.daysBefore'] = daysBefore;
     }

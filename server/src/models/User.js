@@ -36,9 +36,15 @@ const userSchema = new mongoose.Schema(
       enum: ['owner', 'staff', 'admin'],
       default: 'owner',
     },
+    phone: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     reminderPreferences: {
       inApp: { type: Boolean, default: true },
       email: { type: Boolean, default: false },
+      whatsapp: { type: Boolean, default: false },
       daysBefore: { type: Number, default: 3, min: 1, max: 30 },
     },
   },

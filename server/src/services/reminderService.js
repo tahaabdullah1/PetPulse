@@ -21,6 +21,34 @@ function createMailer() {
   });
 }
 
+async function sendWhatsAppViaWaha({ phone, message }) {
+  const baseUrl = process.env.WAHA_API_URL;
+  if (!baseUrl || !phone) return false;
+
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return false;
+
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (process.env.WAHA_API_KEY) {
+      headers['X-Api-Key'] = process.env.WAHA_API_KEY;
+    }
+    const res = await fetch(`${baseUrl.replace(/\/$/, '')}/api/sendText`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        session: process.env.WAHA_SESSION || 'default',
+        chatId: `${digits}@c.us`,
+        text: message,
+      }),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('WAHA WhatsApp failed (in-app reminder still saved):', err.message);
+    return false;
+  }
+}
+
 async function createIdempotentReminder({ owner, petId, type, sourceId, dueDate, message, mailer }) {
   const dateKey = new Date(dueDate).toISOString().slice(0, 10);
   const dedupeKey = `${type}:${sourceId}:${dateKey}`;
@@ -41,6 +69,10 @@ async function createIdempotentReminder({ owner, petId, type, sourceId, dueDate,
     } catch (err) {
       console.warn('Brevo email failed (in-app reminder still saved):', err.message);
     }
+  }
+
+  if (owner.reminderPreferences?.whatsapp && owner.phone) {
+    await sendWhatsAppViaWaha({ phone: owner.phone, message: `PetPulse ${type}: ${message}` });
   }
 
   try {
@@ -74,7 +106,7 @@ export async function runReminderSweep() {
   const appointments = await Appointment.find({ status: 'Booked' })
     .populate('slotId', 'startTime')
     .populate('petId', 'name')
-    .populate('ownerId', 'email reminderPreferences');
+    .populate('ownerId', 'email phone reminderPreferences');
 
   for (const appt of appointments) {
     const startTime = appt.slotId?.startTime;

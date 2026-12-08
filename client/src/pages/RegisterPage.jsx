@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { CheckCircleIcon, HeartPulseIcon } from '../components/Icons.jsx';
+import { GoogleSignInButton } from '../components/GoogleSignInButton.jsx';
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -148,6 +149,13 @@ export function RegisterPage() {
               )}
             </button>
           </form>
+
+          <div className="auth-divider">or</div>
+          <GoogleSignInButton
+            label="Sign up with Google"
+            onSuccess={() => navigate('/owner')}
+            onError={(msg) => setError(msg)}
+          />
 
           <p className="muted" style={{ textAlign: 'center', marginTop: 18, marginBottom: 0 }}>
             Already have an account? <Link to="/login">Sign in</Link>

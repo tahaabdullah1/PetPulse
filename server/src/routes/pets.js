@@ -1,8 +1,15 @@
 import { Router } from 'express';
 import Pet from '../models/Pet.js';
 import Appointment from '../models/Appointment.js';
+import AvailabilitySlot from '../models/AvailabilitySlot.js';
+import Reminder from '../models/Reminder.js';
 import Visit from '../models/Visit.js';
 import { requireAuth } from '../middleware/auth.js';
+
+function isSafeImageUrl(url) {
+  if (!url) return true;
+  return /^(data:image\/(png|jpe?g|webp|gif);base64,|https?:\/\/)/i.test(url);
+}
 
 const router = Router();
 
@@ -29,6 +36,9 @@ router.post('/', async (req, res, next) => {
     const { name, species, breed, ageYears, weightKg, notes, imageUrl } = req.body;
     if (!name || !species) {
       return res.status(400).json({ error: 'Pet name and species are required' });
+    }
+    if (!isSafeImageUrl(imageUrl)) {
+      return res.status(400).json({ error: 'Invalid image URL format' });
     }
 
     const pet = await Pet.create({
@@ -91,6 +101,10 @@ router.patch('/:id', async (req, res, next) => {
       return res.status(403).json({ error: 'Forbidden: not your pet' });
     }
 
+    if (req.body.imageUrl !== undefined && !isSafeImageUrl(req.body.imageUrl)) {
+      return res.status(400).json({ error: 'Invalid image URL format' });
+    }
+
     const allowed = ['name', 'species', 'breed', 'ageYears', 'weightKg', 'notes', 'imageUrl'];
     for (const field of allowed) {
       if (req.body[field] !== undefined) {
@@ -115,6 +129,15 @@ router.delete('/:id', async (req, res, next) => {
     if (req.user.role === 'owner' && !pet.ownerId.equals(req.user._id)) {
       return res.status(403).json({ error: 'Forbidden: not your pet' });
     }
+
+    // Free any booked slots tied to this pet and clean up its reminders
+    const bookedAppts = await Appointment.find({ petId: pet._id, status: 'Booked' });
+    if (bookedAppts.length > 0) {
+      const slotIds = bookedAppts.map((a) => a.slotId);
+      await AvailabilitySlot.updateMany({ _id: { $in: slotIds } }, { $set: { status: 'Available' } });
+      await Appointment.updateMany({ petId: pet._id, status: 'Booked' }, { $set: { status: 'Cancelled' } });
+    }
+    await Reminder.deleteMany({ petId: pet._id });
 
     await pet.deleteOne();
     res.json({ message: 'Pet deleted' });

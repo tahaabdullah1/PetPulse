@@ -25,7 +25,7 @@ router.get('/', async (req, res, next) => {
       filter.status = status;
     } else {
       filter.status = 'Available';
-      filter.startTime = { $gte: new Date() };
+      filter.endTime = { $gt: new Date() };
     }
 
     const slots = await AvailabilitySlot.find(filter)
@@ -50,6 +50,9 @@ router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
     const end = new Date(endTime);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
       return res.status(400).json({ error: 'Valid startTime < endTime is required' });
+    }
+    if (end <= new Date()) {
+      return res.status(400).json({ error: 'Slot endTime must be in the future' });
     }
 
     // Admin can assign a slot to any staff/admin doctor; staff creates for themselves

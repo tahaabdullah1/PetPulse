@@ -20,7 +20,7 @@
   --teal-bright: #14b8a6;
   --teal-glow: #2dd4bf;
   --mint: #99f6e4;
-  --mint-soft: #ccfbf1;
+  --mint-soft: #d1fae5;
 
   /* Supporting Accents */
   --sky: #0284c7;
@@ -527,7 +527,7 @@ a:hover {
   margin-bottom: 24px;
   padding: 22px 26px;
   border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, #ffffff 0%, #f0fdf9 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);
   border: 1px solid rgba(20, 184, 166, 0.22);
   box-shadow: var(--shadow-sm);
   animation: fadeSlideDown var(--duration-slow) var(--ease-out) both;
@@ -716,7 +716,7 @@ a:hover {
   letter-spacing: -0.04em;
   background:
     radial-gradient(circle at 25% 20%, rgba(255, 255, 255, 0.18), transparent 48%),
-    linear-gradient(135deg, #064e3b 0%, #0f766e 55%, #14b8a6 100%);
+    linear-gradient(135deg, #064e3b 0%, #065f46 55%, #14b8a6 100%);
 }
 
 .pet-banner-overlay {
@@ -1046,7 +1046,7 @@ button:disabled {
   font-weight: 700;
   background: var(--badge-bg);
   color: var(--badge-text);
-  border: 1px solid rgba(5, 150, 105, 0.18);
+  border: 1px solid rgba(13, 148, 136, 0.18);
 }
 
 .badge.amber {
@@ -1058,7 +1058,7 @@ button:disabled {
 .badge.danger {
   background: var(--danger-bg);
   color: var(--danger);
-  border-color: rgba(220, 38, 38, 0.22);
+  border-color: rgba(20, 184, 166, 0.22);
 }
 
 .error {
@@ -1077,7 +1077,7 @@ button:disabled {
 .success {
   background: var(--success-bg);
   color: var(--pine);
-  border: 1px solid #a7f3d0;
+  border: 1px solid #99f6e4;
   border-left: 4px solid var(--success);
   padding: 12px 15px;
   border-radius: var(--radius-sm);
@@ -1118,7 +1118,7 @@ button:disabled {
   width: 58px;
   height: 58px;
   margin: 0 auto 14px;
-  background: linear-gradient(135deg, #d1fae5, #ccfbf1);
+  background: linear-gradient(135deg, #d1fae5, #d1fae5);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -1143,7 +1143,7 @@ button:disabled {
   background:
     radial-gradient(circle at 18% 20%, rgba(45, 212, 191, 0.25), transparent 42%),
     radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.22), transparent 45%),
-    linear-gradient(155deg, #022c22 0%, #064e3b 48%, #0f766e 100%);
+    linear-gradient(155deg, #022c22 0%, #064e3b 48%, #065f46 100%);
   color: #ffffff;
   padding: 52px 48px;
   display: flex;
@@ -1330,6 +1330,31 @@ button:disabled {
   filter: none;
 }
 
+.google-btn-wrap {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.google-fallback-btn {
+  width: 100%;
+  min-height: 44px;
+  background: #ffffff;
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  box-shadow: var(--shadow-xs);
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.google-fallback-btn:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  box-shadow: var(--shadow-sm);
+  filter: none;
+}
+
 /* ============================================================
    Section Titles & Stat Pills
    ============================================================ */
@@ -1513,13 +1538,181 @@ button:disabled {
   padding: 14px 16px;
   border-radius: var(--radius-md);
   background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  border: 1px solid #99f6e4;
 }
 
 .badge.sky {
   background: var(--sky-bg);
   color: var(--sky);
   border-color: rgba(2, 132, 199, 0.2);
+}
+
+/* ============================================================
+   Admin Portal — Command Center Hero, Tabs & Avatars
+   ============================================================ */
+
+.admin-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  padding: 26px 28px;
+  margin-bottom: 22px;
+  background:
+    radial-gradient(circle at 88% 18%, rgba(45, 212, 191, 0.25), transparent 44%),
+    linear-gradient(135deg, #022c22 0%, #064e3b 55%, #0d9488 100%);
+  color: #ffffff;
+  box-shadow: var(--shadow-lg);
+  animation: fadeSlideDown var(--duration-slow) var(--ease-out) both;
+}
+
+.admin-hero-title {
+  margin: 0 0 4px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.admin-hero-sub {
+  margin: 0;
+  color: #ccfbf1;
+  font-size: 0.92rem;
+}
+
+.admin-hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.admin-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px;
+  margin-bottom: 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+
+.admin-tab {
+  flex: 1;
+  min-width: 140px;
+  min-height: 42px;
+  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  box-shadow: none;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all var(--duration-fast) ease;
+}
+
+.admin-tab:hover {
+  background: var(--surface-subtle);
+  color: var(--pine);
+  box-shadow: none;
+  transform: none;
+  filter: none;
+}
+
+.admin-tab.active {
+  background: linear-gradient(135deg, var(--pine) 0%, var(--teal) 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(6, 78, 59, 0.2);
+}
+
+.admin-tab-count {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+}
+
+.admin-tab.active .admin-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.kpi-card-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kpi-icon-well {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: #ecfdf5;
+  color: var(--pine);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.staff-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--pine), var(--teal));
+  color: #ffffff;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 800;
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.filter-pill {
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.filter-pill:hover {
+  background: #f0fdfa;
+  border-color: var(--teal);
+  color: var(--pine);
+  box-shadow: none;
+  transform: none;
+  filter: none;
+}
+
+.filter-pill.active {
+  background: var(--pine);
+  color: #ffffff;
+  border-color: var(--pine);
 }
 
 /* ============================================================

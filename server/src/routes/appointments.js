@@ -105,6 +105,12 @@ router.patch('/:id/cancel', async (req, res, next) => {
     if (req.user.role === 'owner' && !appointment.ownerId.equals(req.user._id)) {
       return res.status(403).json({ error: 'Forbidden: not your appointment' });
     }
+    if (req.user.role === 'staff') {
+      const slot = await AvailabilitySlot.findById(appointment.slotId);
+      if (!slot || !slot.staffId.equals(req.user._id)) {
+        return res.status(403).json({ error: 'Forbidden: not your assigned appointment' });
+      }
+    }
     if (appointment.status !== 'Booked') {
       return res.status(400).json({ error: `Cannot cancel a ${appointment.status} appointment` });
     }
@@ -128,6 +134,12 @@ router.patch('/:id/confirm', requireRole('staff', 'admin'), async (req, res, nex
     const appointment = await Appointment.findById(req.params.id);
     if (!appointment) {
       return res.status(404).json({ error: 'Appointment not found' });
+    }
+    if (req.user.role === 'staff') {
+      const slot = await AvailabilitySlot.findById(appointment.slotId);
+      if (!slot || !slot.staffId.equals(req.user._id)) {
+        return res.status(403).json({ error: 'Forbidden: not your assigned appointment' });
+      }
     }
     if (appointment.status !== 'Booked') {
       return res.status(400).json({ error: 'Only booked appointments can be confirmed' });

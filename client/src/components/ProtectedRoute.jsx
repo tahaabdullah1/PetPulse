@@ -5,7 +5,7 @@ export function ProtectedRoute({ children, roles }) {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return <div className="container">Loading session...</div>;
+    return <div className="workspace">Loading session...</div>;
   }
   if (!user) {
     return <Navigate to="/login" replace />;

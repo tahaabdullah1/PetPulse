@@ -18,6 +18,10 @@ router.get('/', async (req, res, next) => {
     if (req.query.appointmentId) filter.appointmentId = req.query.appointmentId;
     if (req.query.petId) filter.petId = req.query.petId;
 
+    if (req.user.role === 'staff') {
+      filter.staffId = req.user._id;
+    }
+
     if (req.user.role === 'owner') {
       // Owners can only view approved visits for their own pets
       const myPets = await Pet.find({ ownerId: req.user._id }).select('_id');
@@ -49,9 +53,12 @@ router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
       return res.status(400).json({ error: 'appointmentId and clinicalNotes are required' });
     }
 
-    const appointment = await Appointment.findById(appointmentId);
+    const appointment = await Appointment.findById(appointmentId).populate('slotId', 'staffId');
     if (!appointment) {
       return res.status(404).json({ error: 'Appointment not found' });
+    }
+    if (req.user.role === 'staff' && !appointment.slotId?.staffId?.equals(req.user._id)) {
+      return res.status(403).json({ error: 'Forbidden: you can only record visits for your own appointments' });
     }
     if (appointment.status === 'Cancelled') {
       return res.status(400).json({ error: 'Cannot create a visit for a cancelled appointment' });
@@ -120,6 +127,9 @@ router.patch('/:id', requireRole('staff', 'admin'), async (req, res, next) => {
     if (!visit) {
       return res.status(404).json({ error: 'Visit not found' });
     }
+    if (req.user.role === 'staff' && !visit.staffId.equals(req.user._id)) {
+      return res.status(403).json({ error: 'Forbidden: not your visit record' });
+    }
 
     const allowed = ['clinicalNotes', 'medications', 'ownerSummary'];
     for (const field of allowed) {
@@ -141,6 +151,9 @@ router.post('/:id/generate-summary', requireRole('staff', 'admin'), async (req, 
     const visit = await Visit.findById(req.params.id).populate('petId', 'name species');
     if (!visit) {
       return res.status(404).json({ error: 'Visit not found' });
+    }
+    if (req.user.role === 'staff' && !visit.staffId.equals(req.user._id)) {
+      return res.status(403).json({ error: 'Forbidden: not your visit record' });
     }
 
     const { summary, usedFallback } = await generateVisitSummary({
@@ -167,6 +180,9 @@ router.patch('/:id/approve', requireRole('staff', 'admin'), async (req, res, nex
     const visit = await Visit.findById(req.params.id);
     if (!visit) {
       return res.status(404).json({ error: 'Visit not found' });
+    }
+    if (req.user.role === 'staff' && !visit.staffId.equals(req.user._id)) {
+      return res.status(403).json({ error: 'Forbidden: not your visit record' });
     }
 
     if (req.body.ownerSummary !== undefined) {

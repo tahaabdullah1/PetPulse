@@ -58,6 +58,9 @@ router.post('/login', async (req, res, next) => {
     if (!user) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
+    if (!user.passwordHash) {
+      return res.status(401).json({ error: 'This account uses Google Sign-In. Please continue with Google.' });
+    }
 
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
@@ -66,6 +69,54 @@ router.post('/login', async (req, res, next) => {
 
     req.session.userId = user._id;
     res.json({ user: formatUser(user) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/auth/google — Verify Google ID token and sign in or create an owner account
+router.post('/google', async (req, res, next) => {
+  try {
+    const { credential } = req.body;
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      return res.status(503).json({ error: 'Google Sign-In is not configured on the server (missing GOOGLE_CLIENT_ID)' });
+    }
+    if (!credential) {
+      return res.status(400).json({ error: 'Google credential token is required' });
+    }
+
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+    );
+    const payload = await verifyRes.json().catch(() => ({}));
+
+    if (!verifyRes.ok || payload.aud !== clientId || payload.email_verified !== 'true' || !payload.email) {
+      return res.status(401).json({ error: 'Invalid or unverified Google token' });
+    }
+
+    const email = payload.email.toLowerCase().trim();
+    let user = await User.findOne({ $or: [{ googleId: payload.sub }, { email }] });
+
+    if (user) {
+      if (!user.googleId) {
+        user.googleId = payload.sub;
+        await user.save();
+      }
+      req.session.userId = user._id;
+      return res.json({ user: formatUser(user) });
+    }
+
+    user = await User.create({
+      name: (payload.name || email.split('@')[0]).trim(),
+      email,
+      googleId: payload.sub,
+      authProvider: 'google',
+      role: 'owner',
+    });
+
+    req.session.userId = user._id;
+    res.status(201).json({ user: formatUser(user) });
   } catch (err) {
     next(err);
   }

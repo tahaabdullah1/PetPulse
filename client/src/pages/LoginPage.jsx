@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { CheckCircleIcon, HeartPulseIcon } from '../components/Icons.jsx';
+import { GoogleSignInButton } from '../components/GoogleSignInButton.jsx';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -142,6 +143,16 @@ export function LoginPage() {
               )}
             </button>
           </form>
+
+          <div className="auth-divider">or</div>
+          <GoogleSignInButton
+            onSuccess={(user) => {
+              const dest =
+                user.role === 'admin' ? '/admin' : user.role === 'staff' ? '/staff' : '/owner';
+              navigate(dest);
+            }}
+            onError={(msg) => setError(msg)}
+          />
 
           <p className="muted" style={{ textAlign: 'center', marginTop: 18, marginBottom: 0 }}>
             New pet owner? <Link to="/register">Create an account</Link>

@@ -12,13 +12,13 @@ import adminRoutes from './routes/admin.js';
 import visitRoutes from './routes/visits.js';
 import reminderRoutes from './routes/reminders.js';
 import guidanceRoutes from './routes/guidance.js';
+import { authLimiter, corsOptions, guidanceLimiter, securityHeaders } from './middleware/security.js';
 import Appointment from './models/Appointment.js';
 import AvailabilitySlot from './models/AvailabilitySlot.js';
 import { startReminderCron } from './services/reminderService.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
 const MONGO_URI = process.env.MONGO_URI;
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -31,12 +31,8 @@ if (!MONGO_URI) {
   process.exit(1);
 }
 
-app.use(
-  cors({
-    origin: CLIENT_URL,
-    credentials: true,
-  })
-);
+app.use(securityHeaders);
+app.use(cors(corsOptions()));
 app.use(express.json({ limit: '2mb' }));
 
 app.use(
@@ -59,14 +55,14 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'petpulse-server' });
 });
 
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/pets', petRoutes);
 app.use('/api/slots', slotRoutes);
 app.use('/api/appointments', appointmentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/visits', visitRoutes);
 app.use('/api/reminders', reminderRoutes);
-app.use('/api/guidance', guidanceRoutes);
+app.use('/api/guidance', guidanceLimiter, guidanceRoutes);
 
 // Central error handler
 app.use((err, _req, res, _next) => {

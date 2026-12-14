@@ -1,0 +1,144 @@
+{
+  "name": "Chatwoot to WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Chatwoot -> WhatsApp\\nReceives agent replies at POST /webhook/chatwoot-outgoing (via the PetPulse bridge /api/integrations/chatwoot/webhook, or directly from a Chatwoot API inbox webhook).\\nReplace REPLACE_ME_WAHA_API_KEY and, if using the bridge, REPLACE_ME_N8N_WEBHOOK_SECRET. WAHA URL assumes the same Docker network (http://waha:3000).",
+        "height": 220,
+        "width": 420,
+        "color": 4
+      },
+      "id": "d-note",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chatwoot-outgoing",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "d-webhook",
+      "name": "Chatwoot Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "chatwoot-outgoing"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst item = $input.first().json;\nconst headers = item.headers || {};\n// If the PetPulse bridge forwarded this, it adds x-n8n-secret; verify it.\n// Direct Chatwoot webhooks send no such header and are accepted as-is.\nif (headers['x-n8n-secret'] && headers['x-n8n-secret'] !== 'REPLACE_ME_N8N_WEBHOOK_SECRET') {\n  throw new Error('Invalid x-n8n-secret header');\n}\nconst body = item.body || {};\nif (body.event && body.event !== 'message_created') return [];\nconst messageType = body.message_type;\nconst isOutgoing = messageType === 'outgoing' || messageType === 1;\nif (!isOutgoing) return [];            // only agent replies go to WhatsApp\nif (body.private) return [];            // never send private notes\nconst content = body.content || '';\nif (!content) return [];\nconst sender = body.conversation?.meta?.sender || body.sender || {};\nconst rawPhone = sender.phone_number || sender.identifier || body.conversation?.meta?.sender?.additional_attributes?.phone_number || '';\nconst phone = String(rawPhone).replace(/\\D/g, '');\nif (!phone) return [];                  // website-widget chats have no WhatsApp number\nreturn [{ json: { phone, chatId: phone + '@c.us', text: content } }];\n"
+      },
+      "id": "d-filter",
+      "name": "Filter Agent Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://waha:3000/api/sendText",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "REPLACE_ME_WAHA_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: 'default', chatId: $json.chatId, text: $json.text }) }}"
+      },
+      "id": "d-waha",
+      "name": "WAHA Send Text",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "d-respond",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        960,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Chatwoot Webhook": {
+      "main": [
+        [
+          {
+            "node": "Filter Agent Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Agent Reply": {
+      "main": [
+        [
+          {
+            "node": "WAHA Send Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA Send Text": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

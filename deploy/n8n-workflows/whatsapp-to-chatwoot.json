@@ -1,0 +1,435 @@
+{
+  "name": "WhatsApp to Chatwoot",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## WhatsApp -> Chatwoot\\nWAHA posts message events to POST /webhook/whatsapp-incoming.\\nReplace in every HTTP node: chat.REPLACE_ME_YOUR_DOMAIN.com, REPLACE_ME_ACCOUNT_ID, REPLACE_ME_CHATWOOT_API_TOKEN, REPLACE_ME_INBOX_ID (Chatwoot API inbox).\\nActivate the workflow, then pair WAHA by QR scan.",
+        "height": 220,
+        "width": 420,
+        "color": 4
+      },
+      "id": "c-note",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-incoming",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "c-webhook",
+      "name": "WAHA Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "whatsapp-incoming"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst body = $input.first().json.body || {};\nconst payload = body.payload || body;\nif (body.event && body.event !== 'message') return [];\nif (payload.fromMe) return [];\nconst from = String(payload.from || '');\nif (!from.endsWith('@c.us')) return []; // ignore groups/status broadcasts\nconst phone = from.replace('@c.us', '').replace(/\\D/g, '');\nconst text = payload.body || payload.text || '';\nif (!phone || !text) return [];\nreturn [{ json: { phone, phoneE164: '+' + phone, name: payload.pushName || payload.notifyName || ('WhatsApp ' + phone), text } }];\n"
+      },
+      "id": "c-filter",
+      "name": "Filter Incoming Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://chat.REPLACE_ME_YOUR_DOMAIN.com/api/v1/accounts/REPLACE_ME_ACCOUNT_ID/contacts/search",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "REPLACE_ME_CHATWOOT_API_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.phone }}"
+            }
+          ]
+        }
+      },
+      "id": "c-search",
+      "name": "Search Chatwoot Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst msg = $('Filter Incoming Message').first().json;\nconst found = $input.first().json?.payload?.[0] || null;\nreturn [{ json: { ...msg, contactId: found?.id || null } }];\n"
+      },
+      "id": "c-prepare",
+      "name": "Prepare Contact",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "contact-exists",
+              "leftValue": "={{ $json.contactId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c-if",
+      "name": "Contact Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://chat.REPLACE_ME_YOUR_DOMAIN.com/api/v1/accounts/REPLACE_ME_ACCOUNT_ID/contacts",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "REPLACE_ME_CHATWOOT_API_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inbox_id: 'REPLACE_ME_INBOX_ID', name: $json.name, phone_number: $json.phoneE164, identifier: $json.phone }) }}"
+      },
+      "id": "c-create-contact",
+      "name": "Create Chatwoot Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst msg = $('Prepare Contact').first().json;\nconst res = $input.first().json || {};\nconst contactId = res.payload?.contact?.id || res.id || res.payload?.id;\nif (!contactId) throw new Error('Chatwoot contact creation did not return an id');\nreturn [{ json: { ...msg, contactId } }];\n"
+      },
+      "id": "c-new-id",
+      "name": "Use New Contact Id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://chat.REPLACE_ME_YOUR_DOMAIN.com/api/v1/accounts/REPLACE_ME_ACCOUNT_ID/conversations",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "REPLACE_ME_CHATWOOT_API_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inbox_id: 'REPLACE_ME_INBOX_ID', contact_id: $json.contactId, source_id: $json.phone, status: 'open' }) }}"
+      },
+      "id": "c-conv-existing",
+      "name": "Create Conversation Existing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://chat.REPLACE_ME_YOUR_DOMAIN.com/api/v1/accounts/REPLACE_ME_ACCOUNT_ID/conversations",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "REPLACE_ME_CHATWOOT_API_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inbox_id: 'REPLACE_ME_INBOX_ID', contact_id: $json.contactId, source_id: $json.phone, status: 'open' }) }}"
+      },
+      "id": "c-conv-new",
+      "name": "Create Conversation New",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://chat.REPLACE_ME_YOUR_DOMAIN.com/api/v1/accounts/REPLACE_ME_ACCOUNT_ID/conversations/{{ $json.id }}/messages",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "REPLACE_ME_CHATWOOT_API_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: $('Filter Incoming Message').first().json.text, message_type: 'incoming', private: false }) }}"
+      },
+      "id": "c-msg-existing",
+      "name": "Post Message Existing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://chat.REPLACE_ME_YOUR_DOMAIN.com/api/v1/accounts/REPLACE_ME_ACCOUNT_ID/conversations/{{ $json.id }}/messages",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "REPLACE_ME_CHATWOOT_API_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: $('Filter Incoming Message').first().json.text, message_type: 'incoming', private: false }) }}"
+      },
+      "id": "c-msg-new",
+      "name": "Post Message New",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "WAHA Webhook": {
+      "main": [
+        [
+          {
+            "node": "Filter Incoming Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Incoming Message": {
+      "main": [
+        [
+          {
+            "node": "Search Chatwoot Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Chatwoot Contact": {
+      "main": [
+        [
+          {
+            "node": "Prepare Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Contact": {
+      "main": [
+        [
+          {
+            "node": "Contact Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contact Exists?": {
+      "main": [
+        [
+          {
+            "node": "Create Conversation Existing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Chatwoot Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Conversation Existing": {
+      "main": [
+        [
+          {
+            "node": "Post Message Existing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Chatwoot Contact": {
+      "main": [
+        [
+          {
+            "node": "Use New Contact Id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use New Contact Id": {
+      "main": [
+        [
+          {
+            "node": "Create Conversation New",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Conversation New": {
+      "main": [
+        [
+          {
+            "node": "Post Message New",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

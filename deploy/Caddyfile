@@ -1,0 +1,12 @@
+# Caddy automatic HTTPS. Domains come from deploy/.env via docker-compose.
+{$API_DOMAIN} {
+	reverse_proxy api:5000
+}
+
+{$N8N_DOMAIN} {
+	reverse_proxy n8n:5678
+}
+
+{$CHAT_DOMAIN} {
+	reverse_proxy chatwoot-web:3000
+}

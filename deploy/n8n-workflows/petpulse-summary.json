@@ -1,0 +1,169 @@
+{
+  "name": "PetPulse Summary",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## PetPulse Summary\\n1. Replace REPLACE_ME_N8N_WEBHOOK_SECRET in the Code node (same value as server N8N_WEBHOOK_SECRET).\\n2. Replace REPLACE_ME_GEMINI_API_KEY in the HTTP node (or move it to an n8n Header Auth credential).\\n3. Activate the workflow. Backend calls POST /webhook/petpulse-summary.",
+        "height": 220,
+        "width": 420,
+        "color": 4
+      },
+      "id": "a-note",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "petpulse-summary",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "petpulse-summary"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst expected = 'REPLACE_ME_N8N_WEBHOOK_SECRET'; // must equal server N8N_WEBHOOK_SECRET\nconst headers = $input.first().json.headers || {};\nif (headers['x-n8n-secret'] !== expected) {\n  throw new Error('Invalid x-n8n-secret header');\n}\n\nconst body = $input.first().json.body || {};\nconst prompt = [\n  'You are a veterinary clinic assistant writing a warm, plain-language home-care summary for a pet owner.',\n  'STRICT RULES: never prescribe new medications, never invent or alter dosages, never diagnose new conditions.',\n  'Only translate the vet notes and listed instructions into clear home care.',\n  `Pet: ${body.petName || 'pet'} (${body.species || 'unknown species'})`,\n  `Vet clinical notes: ${body.clinicalNotes || ''}`,\n  `Medications: ${JSON.stringify(body.medications || [])}`,\n  `Preventive care: ${JSON.stringify(body.preventiveCare || [])}`,\n  'Write a concise summary (3-5 short paragraphs or bullet points).',\n].join('\\n');\nreturn [{ json: { ...body, prompt } }];\n"
+      },
+      "id": "a-validate",
+      "name": "Validate and Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "REPLACE_ME_GEMINI_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.prompt }] }], generationConfig: { temperature: 0.3 } }) }}"
+      },
+      "id": "a-gemini",
+      "name": "Gemini Generate Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $('Validate and Build Prompt').first().json;\nconst gemini = $input.first().json || {};\nconst text = gemini.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();\nconst summary = text || [\n  `Home-Care Summary for ${input.petName || 'your pet'}:`,\n  '',\n  `Visit Notes: ${input.clinicalNotes || ''}`,\n  '',\n  'If you notice any worsening symptoms, please contact the clinic directly.',\n].join('\\n');\nreturn [{ json: { summary } }];\n"
+      },
+      "id": "a-format",
+      "name": "Format Summary Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ summary: $json.summary }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a-respond",
+      "name": "Respond to PetPulse",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1200,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate and Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini Generate Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Generate Summary": {
+      "main": [
+        [
+          {
+            "node": "Format Summary Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Summary Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to PetPulse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

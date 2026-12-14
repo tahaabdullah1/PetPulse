@@ -1,0 +1,169 @@
+{
+  "name": "PetPulse Guidance",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## PetPulse Guidance\\n1. Replace REPLACE_ME_N8N_WEBHOOK_SECRET in the Code node (same value as server N8N_WEBHOOK_SECRET).\\n2. Replace REPLACE_ME_GEMINI_API_KEY in the HTTP node.\\n3. Activate. Backend calls POST /webhook/petpulse-guidance and expects {urgency, summary, redFlags, nextSteps}.",
+        "height": 220,
+        "width": 420,
+        "color": 4
+      },
+      "id": "b-note",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "petpulse-guidance",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "petpulse-guidance"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst expected = 'REPLACE_ME_N8N_WEBHOOK_SECRET'; // must equal server N8N_WEBHOOK_SECRET\nconst headers = $input.first().json.headers || {};\nif (headers['x-n8n-secret'] !== expected) {\n  throw new Error('Invalid x-n8n-secret header');\n}\n\nconst body = $input.first().json.body || {};\nconst prompt = [\n  'You are a veterinary triage assistant. You do NOT diagnose or prescribe.',\n  'Assess urgency only and reply with STRICT JSON, no markdown fences:',\n  '{\"urgency\":\"Emergency|Urgent|Routine\",\"summary\":\"...\",\"redFlags\":[\"...\"],\"nextSteps\":[\"...\"]}',\n  'Use Emergency for bleeding, seizures, collapse, breathing difficulty, poisoning, choking or bloat signs.',\n  `Species: ${body.species || 'unknown'}`,\n  `Age (years): ${body.ageYears ?? 'unknown'}`,\n  `Symptoms: ${body.symptoms || ''}`,\n].join('\\n');\nreturn [{ json: { ...body, prompt } }];\n"
+      },
+      "id": "b-validate",
+      "name": "Validate and Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "REPLACE_ME_GEMINI_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.prompt }] }], generationConfig: { temperature: 0.3 } }) }}"
+      },
+      "id": "b-gemini",
+      "name": "Gemini Triage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $('Validate and Build Prompt').first().json;\nconst gemini = $input.first().json || {};\nconst raw = gemini.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';\nlet parsed = null;\ntry { parsed = JSON.parse(raw.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim()); } catch {}\nconst valid = parsed && ['Emergency', 'Urgent', 'Routine'].includes(parsed.urgency) && parsed.summary;\nif (valid) {\n  return [{ json: {\n    urgency: parsed.urgency,\n    summary: String(parsed.summary),\n    redFlags: Array.isArray(parsed.redFlags) ? parsed.redFlags.map(String) : [],\n    nextSteps: Array.isArray(parsed.nextSteps) ? parsed.nextSteps.map(String) : [],\n  } }];\n}\n// Safe fallback if Gemini is unavailable or returns invalid JSON.\nconst symptoms = String(input.symptoms || '').toLowerCase();\nconst emergency = ['bleeding','seizure','unconscious','not breathing','difficulty breathing','choking','poison','collapse','bloat'].some((k) => symptoms.includes(k));\nreturn [{ json: {\n  urgency: emergency ? 'Emergency' : 'Routine',\n  summary: emergency\n    ? 'The symptoms described include potential emergency warning signs. Immediate veterinary evaluation is strongly recommended.'\n    : 'Based on your description, these signs appear suitable for a standard clinic checkup unless they worsen.',\n  redFlags: ['Repeated vomiting or inability to keep water down', 'Difficulty breathing, pale gums, or collapse', 'Active bleeding, seizures, or sudden severe pain'],\n  nextSteps: emergency\n    ? ['Contact an emergency veterinary clinic immediately.', 'Do not give human medications or force food/water.']\n    : ['Book an appointment slot through PetPulse for a hands-on vet exam.', 'Monitor appetite, energy, and bathroom habits.'],\n} }];\n"
+      },
+      "id": "b-format",
+      "name": "Format Guidance Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ urgency: $json.urgency, summary: $json.summary, redFlags: $json.redFlags, nextSteps: $json.nextSteps }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b-respond",
+      "name": "Respond to PetPulse",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1200,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate and Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini Triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Triage": {
+      "main": [
+        [
+          {
+            "node": "Format Guidance Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Guidance Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to PetPulse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

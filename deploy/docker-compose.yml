@@ -1,0 +1,191 @@
+# PetPulse stack: API + n8n + WAHA + Chatwoot + Postgres + Redis + Caddy
+# Works on any Linux VM with Docker (Oracle Always Free ARM, Contabo/Azure/
+# Hetzner x86 VPS, or a local machine for demo). See README-DEPLOY.md.
+# Usage on the VM:
+#   git clone https://github.com/tahaabdullah1/PetPulse.git
+#   cd PetPulse/deploy && cp .env.example .env && nano .env
+#   docker compose up -d postgres redis
+#   docker compose run --rm chatwoot-web bundle exec rails db:chatwoot_prepare
+#   docker compose up -d --build
+# Only Caddy publishes ports (80/443). WAHA is bound to 127.0.0.1 for QR scan
+# via SSH tunnel: ssh -L 3000:127.0.0.1:3000 <user>@<vm-ip>
+# WAHA image: default devlikeapro/waha:gows (x86). On Oracle Ampere ARM set
+# WAHA_IMAGE=devlikeapro/waha:gows-arm in .env.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+      N8N_DOMAIN: ${N8N_DOMAIN}
+      CHAT_DOMAIN: ${CHAT_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - n8n
+      - chatwoot-web
+
+  api:
+    build:
+      context: ../server
+      dockerfile: ../deploy/server.Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      MONGO_URI: ${MONGO_URI}
+      SESSION_SECRET: ${SESSION_SECRET}
+      CLIENT_URL: ${CLIENT_URL}
+      CLIENT_URLS: ${CLIENT_URLS:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      BREVO_SMTP_HOST: ${BREVO_SMTP_HOST:-smtp-relay.brevo.com}
+      BREVO_SMTP_PORT: ${BREVO_SMTP_PORT:-587}
+      BREVO_SMTP_USER: ${BREVO_SMTP_USER:-}
+      BREVO_SMTP_PASS: ${BREVO_SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-PetPulse Clinic <no-reply@petpulse.local>}
+      # Internal Docker URLs: backend -> n8n / WAHA never leave the VM
+      N8N_SUMMARY_WEBHOOK_URL: http://n8n:5678/webhook/petpulse-summary
+      N8N_GUIDANCE_WEBHOOK_URL: http://n8n:5678/webhook/petpulse-guidance
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET}
+      WAHA_API_URL: http://waha:3000
+      WAHA_SESSION: ${WAHA_SESSION:-default}
+      # Chatwoot agent replies -> n8n -> WAHA (see routes/integrations.js)
+      CHATWOOT_WEBHOOK_SECRET: ${CHATWOOT_WEBHOOK_SECRET:-}
+      CHATWOOT_N8N_WEBHOOK_URL: http://n8n:5678/webhook/chatwoot-outgoing
+      WAHA_API_KEY: ${WAHA_API_KEY}
+    expose:
+      - "5000"
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    environment:
+      N8N_HOST: ${N8N_DOMAIN}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://${N8N_DOMAIN}/
+      N8N_WEBHOOK_URL: https://${N8N_DOMAIN}/
+      N8N_PROXY_HOPS: 1
+      GENERIC_TIMEZONE: ${TZ:-Asia/Karachi}
+      TZ: ${TZ:-Asia/Karachi}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: postgres
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    expose:
+      - "5678"
+    depends_on:
+      - postgres
+
+  waha:
+    # gows = no Chromium, lighter. x86 VPS: devlikeapro/waha:gows (default).
+    # Oracle Ampere ARM: set WAHA_IMAGE=devlikeapro/waha:gows-arm in .env.
+    image: ${WAHA_IMAGE:-devlikeapro/waha:gows}
+    restart: unless-stopped
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WAHA_DASHBOARD_ENABLED: "True"
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      WHATSAPP_HOOK_URL: http://n8n:5678/webhook/whatsapp-incoming
+      WHATSAPP_HOOK_EVENTS: message,session.status
+    volumes:
+      - waha_sessions:/app/.sessions
+      - waha_media:/app/.media
+    ports:
+      # Localhost only: reach the dashboard through an SSH tunnel for QR scan
+      - "127.0.0.1:3000:3000"
+    expose:
+      - "3000"
+
+  chatwoot-web:
+    image: chatwoot/chatwoot:v4.20.2
+    restart: unless-stopped
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    environment: &chatwoot-env
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+      FRONTEND_URL: https://${CHAT_DOMAIN}
+      FORCE_SSL: "false"
+      ENABLE_ACCOUNT_SIGNUP: "false"
+      SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE}
+      ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY: ${CHATWOOT_AR_PRIMARY_KEY}
+      ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY: ${CHATWOOT_AR_DETERMINISTIC_KEY}
+      ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ${CHATWOOT_AR_SALT}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DATABASE: chatwoot
+      POSTGRES_USERNAME: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_URL: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      ACTIVE_STORAGE_SERVICE: local
+      WEB_CONCURRENCY: 1
+      RAILS_MAX_THREADS: 5
+    volumes:
+      - chatwoot_storage:/app/storage
+    expose:
+      - "3000"
+    depends_on:
+      - postgres
+      - redis
+
+  chatwoot-worker:
+    image: chatwoot/chatwoot:v4.20.2
+    restart: unless-stopped
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    environment: *chatwoot-env
+    volumes:
+      - chatwoot_storage:/app/storage
+    depends_on:
+      - postgres
+      - redis
+
+  postgres:
+    # pgvector build is required by Chatwoot v4+ migrations
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: chatwoot
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    expose:
+      - "5432"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
+    volumes:
+      - redis_data:/data
+    expose:
+      - "6379"
+
+volumes:
+  caddy_data:
+  caddy_config:
+  n8n_data:
+  waha_sessions:
+  waha_media:
+  chatwoot_storage:
+  postgres_data:
+  redis_data:

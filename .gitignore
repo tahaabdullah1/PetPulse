@@ -5,3 +5,4 @@ dist/
 temp-skills/
 .agents/
 DAY*_NOTES.md
+deploy/.env

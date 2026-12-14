@@ -8,6 +8,17 @@ import CarePlanItem from './models/CarePlanItem.js';
 import ClinicSetting from './models/ClinicSetting.js';
 
 async function seed() {
+  // Demo accounts use a known password, so never seed a live database by
+  // accident. Set ALLOW_PRODUCTION_SEED=true only for a deliberate first-run
+  // seed, then change the demo passwords immediately.
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PRODUCTION_SEED !== 'true') {
+    console.error(
+      'Refusing to seed with NODE_ENV=production. ' +
+        'Set ALLOW_PRODUCTION_SEED=true only if you really intend to create demo accounts.'
+    );
+    process.exit(1);
+  }
+
   await mongoose.connect(process.env.MONGO_URI);
   console.log('Connected to MongoDB for seeding...');
 

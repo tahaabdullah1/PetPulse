@@ -1,0 +1,48 @@
+# PetPulse LOCAL override — Windows laptop + Cloudflare Quick Tunnel (no domain)
+#
+# Why this file exists:
+#   deploy/docker-compose.yml is made for a VM with a real domain: only Caddy
+#   publishes ports 80/443, and api / n8n / chatwoot-web are reachable only
+#   inside the Docker network. On your laptop without a domain that setup
+#   cannot be opened in a browser or tunnelled. This override fixes that:
+#     - Caddy is switched off (profile "domain-only", not started locally)
+#     - api        -> http://localhost:5000
+#     - n8n        -> http://localhost:5678
+#     - chatwoot   -> http://localhost:3001   (3000 is already WAHA)
+#     - WAHA       -> http://localhost:3000/dashboard (already in base file)
+#   All ports bind to 127.0.0.1 only, so nothing is exposed on your Wi-Fi/LAN.
+#   Public access comes only from the Cloudflare tunnels you start yourself.
+#
+# How to use (from the deploy/ folder, after copying this file into it):
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d postgres redis
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml run --rm chatwoot-web bundle exec rails db:chatwoot_prepare
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+#
+# Moving to Oracle later: delete this override from the command (use plain
+# `docker compose up -d --build`), put real domains in .env, and set
+# WAHA_IMAGE=devlikeapro/waha:gows-arm. Nothing else changes.
+
+services:
+  caddy:
+    # Not started locally; it only makes sense with real domains + ports 80/443.
+    profiles: ["domain-only"]
+
+  api:
+    ports:
+      - "127.0.0.1:5000:5000"
+
+  n8n:
+    environment:
+      N8N_HOST: localhost
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_WEBHOOK_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false"
+    ports:
+      - "127.0.0.1:5678:5678"
+
+  chatwoot-web:
+    environment:
+      FRONTEND_URL: http://localhost:3001
+    ports:
+      - "127.0.0.1:3001:3000"

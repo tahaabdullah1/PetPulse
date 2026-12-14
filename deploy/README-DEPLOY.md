@@ -1,12 +1,19 @@
 # PetPulse Deployment Kit
-## Vercel (frontend) + Oracle Always Free (backend, n8n, WAHA, Chatwoot)
+## Vercel (frontend) + Linux VM (backend, n8n, WAHA, Chatwoot)
 
-Analysed from https://github.com/tahaabdullah1/PetPulse at commit `bebacbe`
-("Add Vercel config, Google Sign-In, Symptom Guidance, n8n and WAHA hooks").
+Works on **Oracle Always Free (ARM)** or any **x86 VPS** (Contabo, Azure,
+Hetzner, …). The only architecture-specific setting is `WAHA_IMAGE` in
+`deploy/.env`: `devlikeapro/waha:gows` for x86 (default),
+`devlikeapro/waha:gows-arm` for Oracle Ampere ARM.
 
-> Status: this kit is prepared and config-checked, but **not yet deployed**.
-> Deployment still needs your own accounts: Vercel, Oracle Cloud, MongoDB
-> Atlas, a domain, Google Cloud (optional), and a WhatsApp number for WAHA.
+This kit now lives in the repo under `deploy/` (branch
+`feature/chatwoot-n8n-deployment`), together with importable n8n workflow
+exports in `deploy/n8n-workflows/`.
+
+> Status: code-complete and config-checked, but **not yet deployed**.
+> Deployment still needs your own accounts: Vercel, a VM (Oracle Cloud or
+> x86 VPS), MongoDB Atlas, a domain, Google Cloud (optional), Chatwoot
+> admin setup, and a WhatsApp number for WAHA.
 > Never share passwords, SSH private keys, or `.env` files in chat.
 
 ---
@@ -45,27 +52,31 @@ Analysed from https://github.com/tahaabdullah1/PetPulse at commit `bebacbe`
   reminders and saved a phone number (Reminders page).
 - Email reminders via Brevo SMTP (optional). Gemini AI (optional).
 
-## 2. Gaps to know before deploying
+## 2. What this branch added (previously gaps)
 
-1. No Dockerfile / docker-compose / CI / tests in the repo. This kit adds
-   `server.Dockerfile` + `docker-compose.yml` (copy this `deployment/`
-   folder into the repo root as `deploy/` on the server, see §5).
-2. CORS allows **one** `CLIENT_URL` only. Vercel *preview* URLs will not
-   be able to log in until the server is changed to an allow-list.
-   Production URL works.
+1. `deploy/` in-repo: `server.Dockerfile`, `docker-compose.yml`, `Caddyfile`,
+   `init-db.sql`, `.env.example`, and n8n workflow exports.
+2. CORS allow-list: `CLIENT_URLS` (comma-separated exact origins) plus legacy
+   `CLIENT_URL`. Add Vercel preview origins to `CLIENT_URLS` — no code change.
+3. Security: `helmet` headers + rate limiting on `/api/auth` (failed attempts)
+   and `/api/guidance`. Production seeding is blocked unless
+   `ALLOW_PRODUCTION_SEED=true`.
+4. Chatwoot website widget in the frontend (loads only when
+   `VITE_CHATWOOT_BASE_URL` + `VITE_CHATWOOT_WEBSITE_TOKEN` are set; syncs
+   logged-in user name/email) and a backend bridge
+   `POST /api/integrations/chatwoot/webhook` (secret header
+   `x-chatwoot-secret`) forwarding agent replies to n8n.
 3. Cross-site cookies: `*.vercel.app` → `api.yourdomain.com` is cross-site.
    The code's `SameSite=None; Secure` handles Chrome, but Safari can still
    block third-party cookies. Best fix: put the frontend on your own
    subdomain too (`app.yourdomain.com` on Vercel + `api.yourdomain.com`
-   on Oracle = same site).
-4. No rate-limiting/helmet yet. Add before real public use.
-5. Seed demo accounts use a known password. For a public deployment,
-   either skip seeding or change those passwords immediately.
-6. WAHA is an **unofficial** WhatsApp Web API. Use a separate clinic
-   number, get owner opt-in, send low volume. Ban risk exists; the
-   official alternative is WhatsApp Business Cloud API.
-7. README in the repo does not yet document Google/n8n/WAHA env vars;
-   `server/.env.example` does.
+   on the VM = same site).
+Remaining cautions:
+- Seed demo accounts use a known password. For a public deployment,
+  either skip seeding or change those passwords immediately.
+- WAHA is an **unofficial** WhatsApp Web API. Use a separate clinic
+  number, get owner opt-in, send low volume. Ban risk exists; the
+  official alternative is WhatsApp Business Cloud API.
 
 ## 3. Target architecture
 
@@ -76,7 +87,7 @@ Owner / Staff / Admin browser
 Vercel: app.yourdomain.com  (client/, VITE_API_URL=https://api.yourdomain.com)
         |  HTTPS + session cookie (credentials: include)
         v
-Oracle Always Free VM (Ubuntu 24.04 ARM, Docker Compose, Caddy HTTPS)
+Linux VM (Oracle ARM or x86 VPS, Ubuntu 24.04, Docker Compose, Caddy HTTPS)
   api.yourdomain.com   -> petpulse-api  (Express, port 5000 internal)
   n8n.yourdomain.com   -> n8n           (5678 internal)
   chat.yourdomain.com  -> Chatwoot      (3000 internal, + Sidekiq worker)
@@ -98,16 +109,18 @@ Internal Docker URLs (faster + not exposed to the internet):
   `https://n8n.yourdomain.com/webhook/chatwoot-outgoing`
   (Chatwoot validates the API-inbox webhook URL in its UI).
 
-### Will it fit on Oracle Always Free?
+### Will it fit? (Oracle Always Free or a small x86 VPS)
 Current Always Free Ampere A1 allowance is **2 OCPU + 12 GB RAM total**
 (it was halved from 4/24 in June 2026; older guides still quote 4/24).
 Estimated idle/typical use: API ~0.2 GB, n8n ~0.5–1 GB, WAHA (GOWS,
 no Chromium) ~0.5–1 GB, Chatwoot web+worker ~1.5–2.5 GB,
 Postgres+Redis ~0.5 GB, Caddy negligible. Total roughly 3.5–5.5 GB —
 fits in 12 GB. CPU (2 OCPU) is the tight part; fine for a clinic demo /
-small team, not for heavy traffic. All images used here publish
-`linux/arm64` builds; WAHA must use an `-arm` tag (this kit uses
-`devlikeapro/waha:gows-arm`). Add 2 GB swap for Chatwoot upgrades.
+small team, not for heavy traffic. On Oracle ARM, WAHA must use the `-arm`
+tag (`WAHA_IMAGE=devlikeapro/waha:gows-arm`); on x86 VPS use the default
+`devlikeapro/waha:gows`. An 8 GB x86 VPS (e.g. Contabo Cloud VPS 4,
+4 vCPU / 8 GB) also fits the stack comfortably. Add 2 GB swap for
+Chatwoot upgrades.
 Oracle may reclaim *idle* Always Free VMs and A1 capacity is often
 unavailable in busy home regions — keep backups outside the VM.
 
@@ -117,37 +130,37 @@ You need a domain you control (any registrar; Cloudflare DNS is fine).
 Create A records pointing to the Oracle VM public IP:
 
 - `app`  → Vercel (use the CNAME/A value Vercel shows for the domain)
-- `api`  → Oracle VM IP
-- `n8n`  → Oracle VM IP
-- `chat` → Oracle VM IP
+- `api`  → VM IP
+- `n8n`  → VM IP
+- `chat` → VM IP
 
 No domain yet? You can test with a free DuckDNS subdomain, but multiple
 subdomains (api/n8n/chat) really need your own domain.
 
-## 5. Step 2 — Oracle VM + backend stack
+## 5. Step 2 — VM + backend stack
 
-1. Oracle Cloud → Compute → Create instance:
-   Ubuntu 24.04, shape `VM.Standard.A1.Flex`, **2 OCPU / 12 GB**,
-   public IPv4, save the SSH key.
-2. Open ports **80 and 443 only** (22 is already open) in *both* places:
-   - OCI: VCN → Security Lists → Default → Add Ingress Rules
-     `0.0.0.0/0` TCP 80 and 443.
-   - Ubuntu iptables (insert above the REJECT rule, then persist):
-     `sudo iptables -I INPUT 6 -p tcp --dport 80 -j ACCEPT` and same
-     for 443; `sudo netfilter-persistent save`.
+1. Create the VM (Ubuntu 24.04, public IPv4, save the SSH key):
+   - **Oracle Always Free:** shape `VM.Standard.A1.Flex`, **2 OCPU / 12 GB**,
+     and set `WAHA_IMAGE=devlikeapro/waha:gows-arm` in `deploy/.env`.
+   - **x86 VPS (Contabo/Azure/Hetzner):** at least 4 vCPU / 8 GB recommended;
+     keep the default `WAHA_IMAGE=devlikeapro/waha:gows`.
+2. Open ports **80 and 443 only** (22 for SSH):
+   - Cloud firewall / security list: allow `0.0.0.0/0` TCP 80 and 443
+     (on Oracle: VCN → Security Lists → Default → Add Ingress Rules).
+   - Ubuntu iptables on Oracle images (insert above the REJECT rule, then
+     persist): `sudo iptables -I INPUT 6 -p tcp --dport 80 -j ACCEPT` and
+     same for 443; `sudo netfilter-persistent save`.
    Do **not** open 5000, 5678, 3000, 5432, or 6379.
 3. SSH in, install Docker Engine + Compose plugin, add 2 GB swap.
-4. Clone the project and copy this kit in as `deploy/`:
+4. Clone the project (the deploy kit is already in the repo):
    ```bash
    git clone https://github.com/tahaabdullah1/PetPulse.git
-   # copy docker-compose.yml, Caddyfile, server.Dockerfile,
-   # init-db.sql and .env.example from this kit into PetPulse/deploy/
    cd PetPulse/deploy
    cp .env.example .env
-   nano .env   # fill every CHANGE_ME, set your real domains
+   nano .env   # fill every CHANGE_ME, set your real domains + WAHA_IMAGE
    ```
 5. MongoDB Atlas: create cluster + DB user; Network Access allow the
-   Oracle VM public IP (avoid `0.0.0.0/0` if you can). Put the URI in
+   VM public IP (avoid `0.0.0.0/0` if you can). Put the URI in
    `.env` as `MONGO_URI`.
 6. Start databases, prepare Chatwoot, then start everything:
    ```bash
@@ -157,9 +170,10 @@ subdomains (api/n8n/chat) really need your own domain.
    docker compose ps
    curl https://api.yourdomain.com/api/health
    ```
-7. Seed demo data once (optional; change passwords after):
+7. Seed demo data once (optional; change passwords after). Production
+   seeding is guarded, so opt in explicitly for this one run:
    ```bash
-   docker compose exec api node src/seed.js
+   docker compose exec -e ALLOW_PRODUCTION_SEED=true api node src/seed.js
    ```
 
 ## 6. Step 3 — Vercel frontend
@@ -170,22 +184,30 @@ subdomains (api/n8n/chat) really need your own domain.
 3. Environment Variables (Production):
    - `VITE_API_URL=https://api.yourdomain.com`
    - `VITE_GOOGLE_CLIENT_ID=<same client id as server GOOGLE_CLIENT_ID>`
+   - `VITE_CHATWOOT_BASE_URL=https://chat.yourdomain.com` and
+     `VITE_CHATWOOT_WEBSITE_TOKEN=<Chatwoot website inbox token>` (optional
+     live-chat widget; omit both to disable)
    Vite bakes these in at build time — redeploy after changing them.
    Never put secrets in `VITE_*` variables.
 4. Add domain `app.yourdomain.com` in Vercel → Domains, set the DNS
    record it shows. Then set server `CLIENT_URL=https://app.yourdomain.com`
-   in Oracle `.env` and `docker compose up -d api` to apply.
+   in `deploy/.env` (add any Vercel preview origins to `CLIENT_URLS`) and
+   `docker compose up -d api` to apply.
 5. Google Cloud Console → OAuth Web client → Authorized JavaScript
    origins: `https://app.yourdomain.com` (and your `*.vercel.app` URL
    if you also use it).
 
-Order matters: deploy Oracle API first, then Vercel, then update
+Order matters: deploy the VM API first, then Vercel, then update
 `CLIENT_URL` to the final frontend URL, then test login.
 
 ## 7. Step 4 — n8n workflows (the services layer)
 
-Open `https://n8n.yourdomain.com`, create the owner account, then build
-and **activate** these workflows (production webhook URLs):
+Open `https://n8n.yourdomain.com`, create the owner account, then
+**import** the ready-made workflows from `deploy/n8n-workflows/`
+(n8n → Workflows → Import from File), replace every `REPLACE_ME_*`
+placeholder (Gemini API key, `N8N_WEBHOOK_SECRET`, Chatwoot account/inbox
+IDs + API token, WAHA API key), and **activate** each workflow so the
+production webhook URLs below are live:
 
 1. **PetPulse Summary** — Webhook `POST petpulse-summary` →
    check header `x-n8n-secret` equals your `N8N_WEBHOOK_SECRET` →
@@ -198,14 +220,21 @@ and **activate** these workflows (production webhook URLs):
    number and/or create a Chatwoot conversation for staff.
 3. **WhatsApp → Chatwoot** — Webhook `POST whatsapp-incoming`
    (WAHA sends `message` events here) → ignore `fromMe` → find/create
-   Chatwoot contact by phone → find/create conversation in the API
-   inbox → post the message. Tip: WAHA publishes official n8n
-   Chatwoot templates; import those instead of building from scratch,
-   then adjust URLs/credentials to this stack.
-4. **Chatwoot → WhatsApp** — Webhook `POST chatwoot-outgoing`
-   (set as the Chatwoot API inbox webhook URL) → only outgoing,
-   non-private messages → WAHA `POST http://waha:3000/api/sendText`
-   with `X-Api-Key`, `session: default`, `chatId: <phone>@c.us`.
+   Chatwoot contact by phone → create conversation in the API inbox →
+   post the message. Export: `whatsapp-to-chatwoot.json`.
+4. **Chatwoot → WhatsApp** — Webhook `POST chatwoot-outgoing` → only
+   outgoing, non-private agent messages with a contact phone number →
+   WAHA `POST http://waha:3000/api/sendText` with `X-Api-Key`,
+   `session: default`, `chatId: <phone>@c.us`.
+   Export: `chatwoot-to-whatsapp.json`. Point the Chatwoot API inbox
+   webhook URL at `https://n8n.yourdomain.com/webhook/chatwoot-outgoing`,
+   or route events through the PetPulse bridge
+   (`POST https://api.yourdomain.com/api/integrations/chatwoot/webhook`
+   with header `x-chatwoot-secret: <CHATWOOT_WEBHOOK_SECRET>`), which
+   forwards to n8n internally and adds the `x-n8n-secret` header.
+   Note: Chatwoot's own webhook UI cannot set custom headers, so use the
+   direct n8n URL from Chatwoot, and the bridge only from callers that
+   can send the secret header.
 5. Optional later: daily appointment report, no-show follow-up,
    vaccination-due campaign — all as scheduled n8n workflows calling
    the PetPulse API / WAHA. Appointment reminders already work
@@ -218,7 +247,7 @@ credentials. Use PostgreSQL for n8n (this kit does), not SQLite.
 
 1. WAHA dashboard is intentionally **not public**. From your laptop:
    ```bash
-   ssh -L 3000:127.0.0.1:3000 ubuntu@<oracle-ip>
+   ssh -L 3000:127.0.0.1:3000 <user>@<vm-ip>
    ```
    Then open `http://localhost:3000/dashboard`, log in with
    `WAHA_DASHBOARD_USERNAME/PASSWORD`, start session `default`,
@@ -230,7 +259,10 @@ credentials. Use PostgreSQL for n8n (this kit does), not SQLite.
    account promptly), then Settings → Inboxes → Add Inbox → **API**,
    webhook URL `https://n8n.yourdomain.com/webhook/chatwoot-outgoing`.
    Note the Account ID, Inbox ID and your API access token for the
-   n8n workflows. Invite vet/staff as agents.
+   n8n workflows. Invite vet/staff as agents. For the website live-chat
+   widget, also add a **Website** inbox and copy its website token into
+   Vercel as `VITE_CHATWOOT_WEBSITE_TOKEN` (with
+   `VITE_CHATWOOT_BASE_URL=https://chat.yourdomain.com`), then redeploy.
 3. Test end-to-end:
    - Owner enables WhatsApp reminders + phone in PetPulse → trigger
      reminders (staff/admin `POST /api/reminders/run` or wait for cron)
@@ -254,9 +286,9 @@ credentials. Use PostgreSQL for n8n (this kit does), not SQLite.
 
 ## 10. What I need from you to do the live deployment with you
 
-1. Do you already have: Oracle Cloud account? Vercel account? A domain?
-2. Your domain name (for api/n8n/chat/app subdomains).
-3. Confirmation to proceed step by step — you will create accounts and
-   paste only non-secret values (public IP, domains, URLs) here.
-   Passwords/keys go directly into Vercel/Oracle/Atlas dashboards and
-   the server `.env`, never in chat.
+1. A VM: Oracle Always Free account, or an x86 VPS (Contabo/Azure/Hetzner).
+2. Vercel account and a domain (for api/n8n/chat/app subdomains).
+3. MongoDB Atlas cluster, and a separate clinic WhatsApp number for WAHA.
+4. You create the accounts and paste only non-secret values (public IP,
+   domains, URLs) in chat. Passwords/keys go directly into the
+   Vercel/VM/Atlas dashboards and the server `deploy/.env`, never in chat.

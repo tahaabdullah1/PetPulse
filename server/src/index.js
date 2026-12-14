@@ -12,6 +12,7 @@ import adminRoutes from './routes/admin.js';
 import visitRoutes from './routes/visits.js';
 import reminderRoutes from './routes/reminders.js';
 import guidanceRoutes from './routes/guidance.js';
+import integrationRoutes from './routes/integrations.js';
 import { authLimiter, corsOptions, guidanceLimiter, securityHeaders } from './middleware/security.js';
 import Appointment from './models/Appointment.js';
 import AvailabilitySlot from './models/AvailabilitySlot.js';
@@ -63,6 +64,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/visits', visitRoutes);
 app.use('/api/reminders', reminderRoutes);
 app.use('/api/guidance', guidanceLimiter, guidanceRoutes);
+app.use('/api/integrations', integrationRoutes);
 
 // Central error handler
 app.use((err, _req, res, _next) => {

@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { AppShell } from './components/AppShell.jsx';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
+import { ChatwootWidget } from './components/ChatwootWidget.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { RegisterPage } from './pages/RegisterPage.jsx';
 import { OwnerPetsPage } from './pages/OwnerPetsPage.jsx';
@@ -24,6 +25,7 @@ function HomeRedirect() {
 export default function App() {
   return (
     <AuthProvider>
+      <ChatwootWidget />
       <BrowserRouter>
         <AppShell>
           <Routes>

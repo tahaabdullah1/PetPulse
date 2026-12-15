@@ -16,6 +16,12 @@ export function AdminPortalPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('slots');
   const [doctorFilter, setDoctorFilter] = useState('all');
+  const [slotSearch, setSlotSearch] = useState('');
+  const [slotStatusFilter, setSlotStatusFilter] = useState('all');
+  const [careSearch, setCareSearch] = useState('');
+  const [staffSearch, setStaffSearch] = useState('');
+  const [savedSettings, setSavedSettings] = useState(null);
+  const [pendingAction, setPendingAction] = useState('');
 
   // New care item
   const [itemName, setItemName] = useState('');
@@ -45,6 +51,7 @@ export function AdminPortalPage() {
         apiFetch('/api/slots?status=all'),
       ]);
       setSettings(settingsRes.settings);
+      setSavedSettings(settingsRes.settings);
       setCareItems(careRes.items);
       setStaffList(staffRes.staff);
       setSlots(slotsRes.slots);
@@ -67,15 +74,21 @@ export function AdminPortalPage() {
     e.preventDefault();
     setError('');
     setMessage('');
+    if (!settings.clinicName?.trim()) { setError('Clinic name required hai.'); return; }
+    if ((settings.operatingHours?.closeTime || '') <= (settings.operatingHours?.openTime || '')) {
+      setError('Clinic close time open time ke baad hona chahiye.'); return;
+    }
+    setPendingAction('settings');
     try {
       await apiFetch('/api/admin/settings', {
         method: 'PUT',
         body: JSON.stringify(settings),
       });
+      setSavedSettings(settings);
       setMessage('Clinic settings updated.');
     } catch (err) {
       setError(err.message);
-    }
+    } finally { setPendingAction(''); }
   };
 
   const handleAddCareItem = async (e) => {
@@ -141,6 +154,9 @@ export function AdminPortalPage() {
     e.preventDefault();
     setError('');
     setMessage('');
+    if (new Date(slotEnd) <= new Date(slotStart)) { setError('Slot end time start time ke baad hona chahiye.'); return; }
+    if (new Date(slotStart) <= new Date()) { setError('Doctor slot future mein hona chahiye.'); return; }
+    setPendingAction('create-slot');
     try {
       await apiFetch('/api/slots', {
         method: 'POST',
@@ -153,32 +169,50 @@ export function AdminPortalPage() {
       setSlotStart('');
       setSlotEnd('');
       setMessage('Doctor availability slot added.');
-      loadAll();
+      await loadAll();
     } catch (err) {
       setError(err.message);
-    }
+    } finally { setPendingAction(''); }
   };
 
-  const handleDeleteSlot = async (id) => {
-    setError('');
-    setMessage('');
+  const handleDeleteSlot = async (slot) => {
+    if (!window.confirm(`Delete ${slot.staffId?.name || 'doctor'} slot on ${new Date(slot.startTime).toLocaleString()}?`)) return;
+    setError(''); setMessage(''); setPendingAction(`delete-slot-${slot._id}`);
     try {
-      await apiFetch(`/api/slots/${id}`, { method: 'DELETE' });
+      await apiFetch(`/api/slots/${slot._id}`, { method: 'DELETE' });
       setMessage('Slot deleted.');
-      loadAll();
+      await loadAll();
     } catch (err) {
       setError(err.message);
-    }
+    } finally { setPendingAction(''); }
   };
 
   const availableSlotsCount = slots.filter((s) => s.status === 'Available').length;
   const bookedSlotsCount = slots.filter((s) => s.status === 'Booked').length;
   const activeCareCount = careItems.filter((c) => c.isActive).length;
 
-  const filteredSlots =
-    doctorFilter === 'all'
-      ? slots
-      : slots.filter((s) => s.staffId?._id === doctorFilter);
+  const filteredSlots = slots.filter((s) =>
+    (doctorFilter === 'all' || s.staffId?._id === doctorFilter) &&
+    (slotStatusFilter === 'all' || s.status === slotStatusFilter) &&
+    `${s.staffId?.name || ''} ${s.status} ${new Date(s.startTime).toLocaleString()}`.toLowerCase().includes(slotSearch.trim().toLowerCase())
+  );
+  const filteredCareItems = careItems.filter((item) =>
+    `${item.name} ${item.description || ''}`.toLowerCase().includes(careSearch.trim().toLowerCase())
+  );
+  const filteredStaff = staffList.filter((user) =>
+    `${user.name} ${user.email} ${user.role}`.toLowerCase().includes(staffSearch.trim().toLowerCase())
+  );
+  const settingsDirty = settings && savedSettings && JSON.stringify(settings) !== JSON.stringify(savedSettings);
+  const tabIds = ['slots', 'care', 'staff', 'settings'];
+  const handleTabKeyDown = (event) => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const current = tabIds.indexOf(activeTab);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabIds.length - 1 :
+      (current + (event.key === 'ArrowRight' ? 1 : -1) + tabIds.length) % tabIds.length;
+    setActiveTab(tabIds[next]);
+    requestAnimationFrame(() => document.getElementById(`admin-tab-${tabIds[next]}`)?.focus());
+  };
 
   return (
     <div>
@@ -272,8 +306,12 @@ export function AdminPortalPage() {
       <div className="admin-tabs" role="tablist" aria-label="Admin sections">
         <button
           type="button"
+          id="admin-tab-slots"
           role="tab"
           aria-selected={activeTab === 'slots'}
+          aria-controls="admin-panel-slots"
+          tabIndex={activeTab === 'slots' ? 0 : -1}
+          onKeyDown={handleTabKeyDown}
           className={`admin-tab ${activeTab === 'slots' ? 'active' : ''}`}
           onClick={() => setActiveTab('slots')}
         >
@@ -284,8 +322,12 @@ export function AdminPortalPage() {
 
         <button
           type="button"
+          id="admin-tab-care"
           role="tab"
           aria-selected={activeTab === 'care'}
+          aria-controls="admin-panel-care"
+          tabIndex={activeTab === 'care' ? 0 : -1}
+          onKeyDown={handleTabKeyDown}
           className={`admin-tab ${activeTab === 'care' ? 'active' : ''}`}
           onClick={() => setActiveTab('care')}
         >
@@ -296,8 +338,12 @@ export function AdminPortalPage() {
 
         <button
           type="button"
+          id="admin-tab-staff"
           role="tab"
           aria-selected={activeTab === 'staff'}
+          aria-controls="admin-panel-staff"
+          tabIndex={activeTab === 'staff' ? 0 : -1}
+          onKeyDown={handleTabKeyDown}
           className={`admin-tab ${activeTab === 'staff' ? 'active' : ''}`}
           onClick={() => setActiveTab('staff')}
         >
@@ -308,8 +354,12 @@ export function AdminPortalPage() {
 
         <button
           type="button"
+          id="admin-tab-settings"
           role="tab"
           aria-selected={activeTab === 'settings'}
+          aria-controls="admin-panel-settings"
+          tabIndex={activeTab === 'settings' ? 0 : -1}
+          onKeyDown={handleTabKeyDown}
           className={`admin-tab ${activeTab === 'settings' ? 'active' : ''}`}
           onClick={() => setActiveTab('settings')}
         >
@@ -318,12 +368,19 @@ export function AdminPortalPage() {
         </button>
       </div>
 
-      {error && <div className="error">{error}</div>}
-      {message && <div className="success">{message}</div>}
+      {error && <div className="error" role="alert">{error}</div>}
+      {message && <div className="success" role="status" aria-live="polite">{message}</div>}
+
+      {loading && activeTab !== 'settings' && (
+        <div className="card" role="status" aria-label="Loading admin data">
+          <div className="skeleton skeleton-line" style={{ width: '100%', height: 42 }} />
+          <div className="skeleton skeleton-line" style={{ width: '70%', height: 42 }} />
+        </div>
+      )}
 
       {/* TAB 1: Doctor Availability Slots */}
       {activeTab === 'slots' && (
-        <div key="tab-slots">
+        <div key="tab-slots" id="admin-panel-slots" role="tabpanel" aria-labelledby="admin-tab-slots">
           <div className="card">
             <h3>Assign Doctor Availability Slot</h3>
             <form onSubmit={handleCreateSlot}>
@@ -364,8 +421,8 @@ export function AdminPortalPage() {
                   />
                 </div>
               </div>
-              <button type="submit" disabled={!slotStaffId}>
-                Add Doctor Slot
+              <button type="submit" disabled={!slotStaffId || pendingAction === 'create-slot'}>
+                {pendingAction === 'create-slot' ? 'Adding...' : 'Add Doctor Slot'}
               </button>
             </form>
           </div>
@@ -376,6 +433,12 @@ export function AdminPortalPage() {
               <span className="stat-pill">{filteredSlots.length} shown</span>
             </div>
 
+            <div className="toolbar-grid">
+              <input aria-label="Search doctor slots" placeholder="Search doctor, status or date..." value={slotSearch} onChange={(e) => setSlotSearch(e.target.value)} />
+              <select aria-label="Filter slot status" value={slotStatusFilter} onChange={(e) => setSlotStatusFilter(e.target.value)}>
+                <option value="all">All statuses</option><option value="Available">Available</option><option value="Booked">Booked</option>
+              </select>
+            </div>
             {staffList.length > 0 && (
               <div className="filter-pills">
                 <button
@@ -436,8 +499,8 @@ export function AdminPortalPage() {
                       {s.status}
                     </span>
                     {s.status !== 'Booked' && (
-                      <button type="button" className="danger" onClick={() => handleDeleteSlot(s._id)}>
-                        Delete
+                      <button type="button" className="danger" disabled={pendingAction === `delete-slot-${s._id}`} onClick={() => handleDeleteSlot(s)}>
+                        {pendingAction === `delete-slot-${s._id}` ? 'Deleting...' : 'Delete'}
                       </button>
                     )}
                   </div>
@@ -450,7 +513,7 @@ export function AdminPortalPage() {
 
       {/* TAB 2: Preventive Care Catalog */}
       {activeTab === 'care' && (
-        <div key="tab-care">
+        <div key="tab-care" id="admin-panel-care" role="tabpanel" aria-labelledby="admin-tab-care">
           <div className="card">
             <h3>Add Preventive Care Item</h3>
             <form onSubmit={handleAddCareItem}>
@@ -492,10 +555,11 @@ export function AdminPortalPage() {
 
           <div className="card">
             <h3>Preventive Care Catalog</h3>
-            {careItems.length === 0 ? (
+            <input aria-label="Search care catalog" placeholder="Search care items..." value={careSearch} onChange={(e) => setCareSearch(e.target.value)} />
+            {filteredCareItems.length === 0 ? (
               <div className="muted" style={{ padding: '8px 0' }}>No care items added yet.</div>
             ) : (
-              careItems.map((item, idx) => (
+              filteredCareItems.map((item, idx) => (
                 <div
                   key={item._id}
                   className="list-row"
@@ -529,7 +593,7 @@ export function AdminPortalPage() {
 
       {/* TAB 3: Team & Staff Management */}
       {activeTab === 'staff' && (
-        <div key="tab-staff">
+        <div key="tab-staff" id="admin-panel-staff" role="tabpanel" aria-labelledby="admin-tab-staff">
           <div className="card">
             <h3>Create Staff / Admin Account</h3>
             <form onSubmit={handleAddStaff}>
@@ -586,10 +650,11 @@ export function AdminPortalPage() {
 
           <div className="card">
             <h3>Clinic Team Directory</h3>
-            {staffList.length === 0 ? (
+            <input aria-label="Search clinic team" placeholder="Search name, email or role..." value={staffSearch} onChange={(e) => setStaffSearch(e.target.value)} />
+            {filteredStaff.length === 0 ? (
               <div className="muted" style={{ padding: '8px 0' }}>No staff accounts created yet.</div>
             ) : (
-              staffList.map((u, idx) => (
+              filteredStaff.map((u, idx) => (
                 <div
                   key={u._id}
                   className="list-row"
@@ -619,7 +684,7 @@ export function AdminPortalPage() {
 
       {/* TAB 4: Clinic Settings */}
       {activeTab === 'settings' && (
-        <div key="tab-settings">
+        <div key="tab-settings" id="admin-panel-settings" role="tabpanel" aria-labelledby="admin-tab-settings">
           {loading ? (
             <div className="card">
               <div className="skeleton skeleton-line" style={{ width: '100%', height: 42 }} />
@@ -628,7 +693,10 @@ export function AdminPortalPage() {
           ) : (
             settings && (
               <div className="card">
-                <h3>Clinic Hours &amp; Global Reminders</h3>
+                <div className="space-between" style={{ marginBottom: 12 }}>
+                  <h3 style={{ margin: 0 }}>Clinic Hours &amp; Global Reminders</h3>
+                  {settingsDirty && <span className="badge amber">Unsaved changes</span>}
+                </div>
                 <form onSubmit={handleSaveSettings}>
                   <div className="grid">
                     <div>
@@ -687,7 +755,7 @@ export function AdminPortalPage() {
                       />
                     </div>
                   </div>
-                  <button type="submit">Save Clinic Settings</button>
+                  <button type="submit" disabled={!settingsDirty || pendingAction === 'settings'}>{pendingAction === 'settings' ? 'Saving...' : 'Save Clinic Settings'}</button>
                 </form>
               </div>
             )

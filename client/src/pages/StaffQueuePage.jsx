@@ -35,6 +35,9 @@ export function StaffQueuePage() {
   const [showApproveConfirm, setShowApproveConfirm] = useState(false);
   const [approving, setApproving] = useState(false);
   const editorRef = useRef(null);
+  const [queueSearch, setQueueSearch] = useState('');
+  const [queueFilter, setQueueFilter] = useState('all');
+  const [pendingAction, setPendingAction] = useState('');
 
   const loadAll = async () => {
     try {
@@ -71,6 +74,9 @@ export function StaffQueuePage() {
     e.preventDefault();
     setError('');
     setMessage('');
+    if (new Date(slotEnd) <= new Date(slotStart)) { setError('Slot end time start time ke baad hona chahiye.'); return; }
+    if (new Date(slotStart) <= new Date()) { setError('Availability slot future mein hona chahiye.'); return; }
+    setPendingAction('create-slot');
     try {
       await apiFetch('/api/slots', {
         method: 'POST',
@@ -79,31 +85,33 @@ export function StaffQueuePage() {
       setSlotStart('');
       setSlotEnd('');
       setMessage('Availability slot created.');
-      loadAll();
+      await loadAll();
     } catch (err) {
       setError(err.message);
-    }
+    } finally { setPendingAction(''); }
   };
 
-  const handleDeleteSlot = async (id) => {
-    setError('');
+  const handleDeleteSlot = async (slot) => {
+    if (!window.confirm(`Delete availability slot on ${new Date(slot.startTime).toLocaleString()}?`)) return;
+    setError(''); setPendingAction(`delete-slot-${slot._id}`);
     try {
-      await apiFetch(`/api/slots/${id}`, { method: 'DELETE' });
-      loadAll();
+      await apiFetch(`/api/slots/${slot._id}`, { method: 'DELETE' });
+      setMessage('Availability slot deleted.');
+      await loadAll();
     } catch (err) {
       setError(err.message);
-    }
+    } finally { setPendingAction(''); }
   };
 
   const handleConfirmAppt = async (id) => {
-    setError('');
+    setError(''); setPendingAction(`confirm-${id}`);
     try {
       await apiFetch(`/api/appointments/${id}/confirm`, { method: 'PATCH' });
       setMessage('Appointment confirmed.');
-      loadAll();
+      await loadAll();
     } catch (err) {
       setError(err.message);
-    }
+    } finally { setPendingAction(''); }
   };
 
   const openVisitEditor = (appt) => {
@@ -259,6 +267,14 @@ export function StaffQueuePage() {
   const bookedCount = appointments.filter((a) => a.status === 'Booked').length;
   const completedCount = appointments.filter((a) => a.status === 'Completed').length;
   const openSlots = slots.filter((s) => s.status === 'Available').length;
+  const summaryStatus = (visit) => !visit ? 'No visit' : visit.isApproved ? 'Published' : (visit.ownerSummary || visit.aiSummaryDraft) ? 'Needs approval' : 'Draft';
+  const visibleAppointments = appointments.filter((appt) => {
+    const visit = visitsByAppt[appt._id];
+    const status = summaryStatus(visit);
+    const haystack = `${appt.petId?.name || ''} ${appt.petId?.species || ''} ${appt.ownerId?.name || ''} ${appt.reason || ''}`.toLowerCase();
+    return haystack.includes(queueSearch.trim().toLowerCase()) &&
+      (queueFilter === 'all' || appt.status === queueFilter || status === queueFilter);
+  });
 
   return (
     <div>
@@ -287,33 +303,45 @@ export function StaffQueuePage() {
         </div>
       </div>
 
-      {error && <div className="error">{error}</div>}
-      {message && <div className="success">{message}</div>}
+      {error && <div className="error" role="alert">{error}</div>}
+      {message && <div className="success" role="status" aria-live="polite">{message}</div>}
 
       {/* 1. Appointment Queue */}
       <div className="card">
         <h3>Clinic Appointment Queue</h3>
+        <div className="toolbar-grid">
+          <input aria-label="Search appointment queue" placeholder="Search pet, owner or reason..." value={queueSearch} onChange={(e) => setQueueSearch(e.target.value)} />
+          <select aria-label="Filter appointment queue" value={queueFilter} onChange={(e) => setQueueFilter(e.target.value)}>
+            <option value="all">All appointments</option>
+            <option value="Booked">Booked</option>
+            <option value="Completed">Completed</option>
+            <option value="No visit">No visit</option>
+            <option value="Draft">Draft summary</option>
+            <option value="Needs approval">Needs approval</option>
+            <option value="Published">Published summary</option>
+          </select>
+        </div>
         {loading ? (
           <div>
             <div className="skeleton skeleton-line" style={{ width: '100%' }} />
             <div className="skeleton skeleton-line" style={{ width: '80%' }} />
             <div className="skeleton skeleton-line" style={{ width: '60%' }} />
           </div>
-        ) : appointments.length === 0 ? (
+        ) : visibleAppointments.length === 0 ? (
           <div className="empty-state" style={{ padding: '24px 16px' }}>
             <div className="empty-state-icon">
               <StethoscopeIcon size={24} />
             </div>
-            <h4>No appointments yet</h4>
-            <p>Appointments will appear here once pet owners book their visits.</p>
+            <h4>No matching appointments</h4>
+            <p>Search ya filter change karke dobara check karein.</p>
           </div>
         ) : (
-          appointments.map((appt, idx) => {
+          visibleAppointments.map((appt, idx) => {
             const visit = visitsByAppt[appt._id];
             return (
               <div
                 key={appt._id}
-                className="list-row"
+                className={`list-row ${activeAppt?._id === appt._id ? 'selected-row' : ''}`}
                 style={{
                   animation: `slideInRight var(--duration-slow) var(--ease-out) both`,
                   animationDelay: `${idx * 0.04}s`,
@@ -333,18 +361,17 @@ export function StaffQueuePage() {
                 </div>
                 <div className="row">
                   <span className="badge">{appt.status}</span>
-                  {visit?.isApproved && (
-                    <span className="badge" style={{ background: 'var(--success-bg)', color: 'var(--success)', borderColor: 'rgba(22,163,74,0.15)' }}>
-                      Approved
-                    </span>
-                  )}
+                  <span className={`badge ${summaryStatus(visit) === 'Published' ? '' : summaryStatus(visit) === 'Needs approval' ? 'amber' : 'sky'}`}>
+                    {summaryStatus(visit)}
+                  </span>
                   {appt.status === 'Booked' && !appt.confirmedByStaff && (
                     <button
                       type="button"
                       className="secondary"
+                      disabled={pendingAction === `confirm-${appt._id}`}
                       onClick={() => handleConfirmAppt(appt._id)}
                     >
-                      Confirm
+                      {pendingAction === `confirm-${appt._id}` ? 'Confirming...' : 'Confirm'}
                     </button>
                   )}
                   {appt.status !== 'Cancelled' && (
@@ -575,7 +602,7 @@ export function StaffQueuePage() {
               />
             </div>
           </div>
-          <button type="submit">Add Slot</button>
+          <button type="submit" disabled={pendingAction === 'create-slot'}>{pendingAction === 'create-slot' ? 'Adding...' : 'Add Slot'}</button>
         </form>
 
         <h4 className="section-title" style={{ marginTop: 20 }}>
@@ -601,8 +628,8 @@ export function StaffQueuePage() {
               <div className="row">
                 <span className="badge">{s.status}</span>
                 {s.status !== 'Booked' && (
-                  <button type="button" className="danger" onClick={() => handleDeleteSlot(s._id)}>
-                    Delete
+                  <button type="button" className="danger" disabled={pendingAction === `delete-slot-${s._id}`} onClick={() => handleDeleteSlot(s)}>
+                    {pendingAction === `delete-slot-${s._id}` ? 'Deleting...' : 'Delete'}
                   </button>
                 )}
               </div>

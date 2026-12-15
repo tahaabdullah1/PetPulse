@@ -26,6 +26,7 @@ const visitSchema = new mongoose.Schema(
     clinicalNotes: {
       type: String,
       required: true,
+      maxlength: 10000,
     },
     medications: [
       {

@@ -36,6 +36,7 @@ export function corsOptions(env = process.env) {
   const allowedOrigins = getAllowedOrigins(env);
   return {
     credentials: true,
+    allowedHeaders: ['Content-Type', 'X-PetPulse-Request'],
     origin(origin, callback) {
       // Non-browser clients (curl, webhooks, health checks) send no Origin.
       if (!origin) return callback(null, true);
@@ -170,4 +171,27 @@ export function getProductionConfigWarnings(env = process.env) {
     warnings.push('CLIENT_URL/CLIENT_URLS contains a localhost origin in production; remove it outside local tunnel demos');
   }
   return warnings;
+}
+
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * CSRF defense for cookie-authenticated mutations. Browsers cannot add the
+ * custom header cross-origin without a CORS preflight, and when Origin is
+ * present it must exactly match the CORS allow-list. Secret-authenticated
+ * integration webhooks are exempt because they do not use the session cookie.
+ */
+export function csrfProtection(req, res, next) {
+  if (SAFE_METHODS.has(req.method)) return next();
+  if (req.path.startsWith('/integrations/')) return next();
+
+  const origin = req.get('origin');
+  if (origin && !getAllowedOrigins().includes(origin.replace(/\/+$/, ''))) {
+    return res.status(403).json({ error: 'Forbidden origin' });
+  }
+  if (!req.get('x-petpulse-request')) {
+    return res.status(403).json({ error: 'Missing required request header' });
+  }
+  return next();
 }

@@ -3,6 +3,7 @@ import Appointment from '../models/Appointment.js';
 import AvailabilitySlot from '../models/AvailabilitySlot.js';
 import Pet from '../models/Pet.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { cleanString, isValidObjectId, parseLimit } from '../middleware/validation.js';
 
 const router = Router();
 
@@ -14,18 +15,25 @@ router.get('/', async (req, res, next) => {
     const filter = req.user.role === 'owner' ? { ownerId: req.user._id } : {};
 
     if (req.query.status) {
+      if (!['Booked', 'Completed', 'Cancelled'].includes(req.query.status)) {
+        return res.status(400).json({ error: 'Invalid appointment status' });
+      }
       filter.status = req.query.status;
+    }
+    if (req.query.date && !/^\d{4}-\d{2}-\d{2}$/.test(req.query.date)) {
+      return res.status(400).json({ error: 'date must use YYYY-MM-DD' });
     }
 
     let appointments = await Appointment.find(filter)
       .populate('petId', 'name species breed ageYears')
-      .populate('ownerId', 'name email')
+      .populate('ownerId', 'name')
       .populate({
         path: 'slotId',
         select: 'startTime endTime status staffId',
         populate: { path: 'staffId', select: 'name' },
       })
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(parseLimit(req.query.limit, 200, 500));
 
     if (req.user.role === 'staff') {
       appointments = appointments.filter(
@@ -51,9 +59,10 @@ router.get('/', async (req, res, next) => {
 router.post('/', requireRole('owner'), async (req, res, next) => {
   let lockedSlot = null;
   try {
-    const { slotId, petId, reason } = req.body;
-    if (!slotId || !petId || !reason) {
-      return res.status(400).json({ error: 'slotId, petId, and reason are required' });
+    const { slotId, petId } = req.body || {};
+    const reason = cleanString(req.body?.reason, 500);
+    if (!isValidObjectId(slotId) || !isValidObjectId(petId) || reason.length < 2 || String(req.body?.reason || '').trim().length > 500) {
+      return res.status(400).json({ error: 'Valid slotId, petId, and a reason up to 500 characters are required' });
     }
 
     const pet = await Pet.findById(petId);
@@ -76,7 +85,7 @@ router.post('/', requireRole('owner'), async (req, res, next) => {
       slotId: lockedSlot._id,
       petId: pet._id,
       ownerId: req.user._id,
-      reason: reason.trim(),
+      reason,
       status: 'Booked',
     });
 
@@ -98,6 +107,7 @@ router.post('/', requireRole('owner'), async (req, res, next) => {
 // PATCH /api/appointments/:id/cancel — Owner or Staff/Admin cancels a Booked appointment and frees the slot
 router.patch('/:id/cancel', async (req, res, next) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid appointment id' });
     const appointment = await Appointment.findById(req.params.id);
     if (!appointment) {
       return res.status(404).json({ error: 'Appointment not found' });
@@ -131,6 +141,7 @@ router.patch('/:id/cancel', async (req, res, next) => {
 // PATCH /api/appointments/:id/confirm — Staff/Admin confirms an appointment
 router.patch('/:id/confirm', requireRole('staff', 'admin'), async (req, res, next) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid appointment id' });
     const appointment = await Appointment.findById(req.params.id);
     if (!appointment) {
       return res.status(404).json({ error: 'Appointment not found' });

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import AvailabilitySlot from '../models/AvailabilitySlot.js';
 import User from '../models/User.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { isValidObjectId, parseLimit } from '../middleware/validation.js';
 
 const router = Router();
 
@@ -13,6 +14,12 @@ router.get('/', async (req, res, next) => {
     const { status, staffId } = req.query;
     const filter = {};
 
+    if (staffId && !isValidObjectId(staffId)) {
+      return res.status(400).json({ error: 'Invalid staffId' });
+    }
+    if (status && !['Available', 'Booked', 'Cancelled', 'all'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid slot status' });
+    }
     if (req.user.role === 'staff') {
       filter.staffId = req.user._id;
     } else if (staffId) {
@@ -29,8 +36,9 @@ router.get('/', async (req, res, next) => {
     }
 
     const slots = await AvailabilitySlot.find(filter)
-      .populate('staffId', 'name email role')
-      .sort({ startTime: 1 });
+      .populate('staffId', 'name role')
+      .sort({ startTime: 1 })
+      .limit(parseLimit(req.query.limit, 200, 500));
 
     res.json({ slots });
   } catch (err) {
@@ -54,11 +62,17 @@ router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
     if (end <= new Date()) {
       return res.status(400).json({ error: 'Slot endTime must be in the future' });
     }
+    if (end - start > 12 * 60 * 60 * 1000 || start > new Date(Date.now() + 366 * 86400000)) {
+      return res.status(400).json({ error: 'Slot must be within the next year and no longer than 12 hours' });
+    }
+    if (staffId && !isValidObjectId(staffId)) {
+      return res.status(400).json({ error: 'Invalid staffId' });
+    }
 
     // Admin can assign a slot to any staff/admin doctor; staff creates for themselves
     const targetStaffId = req.user.role === 'admin' && staffId ? staffId : req.user._id;
 
-    const doctor = await User.findById(targetStaffId).select('name email role');
+    const doctor = await User.findById(targetStaffId).select('name role');
     if (!doctor || !['staff', 'admin'].includes(doctor.role)) {
       return res.status(400).json({ error: 'Selected doctor must be a valid staff or admin user' });
     }
@@ -84,7 +98,7 @@ router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
       status: 'Available',
     });
 
-    const slot = await AvailabilitySlot.findById(created._id).populate('staffId', 'name email role');
+    const slot = await AvailabilitySlot.findById(created._id).populate('staffId', 'name role');
     res.status(201).json({ slot });
   } catch (err) {
     next(err);
@@ -94,6 +108,7 @@ router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
 // DELETE /api/slots/:id — Staff/Admin can remove an unbooked slot
 router.delete('/:id', requireRole('staff', 'admin'), async (req, res, next) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid slot id' });
     const slot = await AvailabilitySlot.findById(req.params.id);
     if (!slot) {
       return res.status(404).json({ error: 'Slot not found' });

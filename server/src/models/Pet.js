@@ -15,11 +15,13 @@ const petSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      maxlength: 80,
     },
     species: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 40,
     },
     breed: {
       type: String,

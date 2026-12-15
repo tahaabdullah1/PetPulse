@@ -17,6 +17,7 @@ import integrationRoutes from './routes/integrations.js';
 import {
   authLimiter,
   corsOptions,
+  csrfProtection,
   getProductionConfigErrors,
   getProductionConfigWarnings,
   guidanceLimiter,
@@ -55,7 +56,7 @@ if (!process.env.SESSION_SECRET) {
 
 app.use(securityHeaders);
 app.use(cors(corsOptions()));
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '256kb' }));
 
 app.use(
   session({
@@ -73,6 +74,8 @@ app.use(
   })
 );
 
+app.use('/api', csrfProtection);
+
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'petpulse-server' });
 });
@@ -87,11 +90,29 @@ app.use('/api/reminders', reminderRoutes);
 app.use('/api/guidance', guidanceLimiter, guidanceRoutes);
 app.use('/api/integrations', integrationRoutes);
 
-// Central error handler
+// Central error handler: return safe, stable messages and never leak stack
+// traces, database details, or upstream payloads to clients.
 app.use((err, _req, res, _next) => {
   console.error(err);
-  const status = err.status || 500;
-  res.status(status).json({ error: err.message || 'Internal server error' });
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request body is too large' });
+  }
+  if (err instanceof SyntaxError && err?.status === 400 && 'body' in err) {
+    return res.status(400).json({ error: 'Invalid JSON body' });
+  }
+  if (err?.name === 'ValidationError') {
+    return res.status(400).json({ error: 'Validation failed. Please check the submitted fields.' });
+  }
+  if (err?.name === 'CastError') {
+    return res.status(400).json({ error: 'Invalid identifier or field format' });
+  }
+  if (err?.code === 11000) {
+    return res.status(409).json({ error: 'A record with these unique details already exists' });
+  }
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 500 ? err.status : 500;
+  return res.status(status).json({
+    error: status === 500 ? 'Internal server error' : 'Request could not be completed',
+  });
 });
 
 async function start() {

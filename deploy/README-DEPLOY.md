@@ -72,8 +72,11 @@ exports in `deploy/n8n-workflows/`.
    subdomain too (`app.yourdomain.com` on Vercel + `api.yourdomain.com`
    on the VM = same site).
 Remaining cautions:
-- Seed demo accounts use a known password. For a public deployment,
-  either skip seeding or change those passwords immediately.
+- Demo quick-fill is hidden unless Vercel has
+  `VITE_ENABLE_DEMO_ACCOUNTS=true` (presentation only; it exposes the demo
+  password in the browser bundle). Production seeding refuses the known
+  local password: it requires `ALLOW_PRODUCTION_SEED=true` plus a unique
+  `DEMO_SEED_PASSWORD`. Prefer skipping demo accounts on a real deployment.
 - WAHA is an **unofficial** WhatsApp Web API. Use a separate clinic
   number, get owner opt-in, send low volume. Ban risk exists; the
   official alternative is WhatsApp Business Cloud API.
@@ -105,9 +108,16 @@ Internal Docker URLs (faster + not exposed to the internet):
   `http://n8n:5678/webhook/petpulse-guidance`
 - Backend → WAHA: `http://waha:3000`
 - WAHA → n8n: `http://n8n:5678/webhook/whatsapp-incoming`
-- Chatwoot → n8n: use the public
-  `https://n8n.yourdomain.com/webhook/chatwoot-outgoing`
-  (Chatwoot validates the API-inbox webhook URL in its UI).
+- Chatwoot/WAHA → PetPulse bridge → n8n: Chatwoot cannot set custom
+  webhook headers, so use secret-path bridge URLs on the API domain:
+  `https://api.yourdomain.com/api/integrations/chatwoot/webhook/<CHATWOOT_WEBHOOK_SECRET>`
+  for outgoing WhatsApp replies and
+  `https://api.yourdomain.com/api/integrations/chatwoot/bot/<CHATWOOT_WEBHOOK_SECRET>`
+  for the AI bot. WAHA uses the internal bridge
+  `http://api:5000/api/integrations/whatsapp/webhook/<CHATWOOT_WEBHOOK_SECRET>`
+  (already set in Compose). The bridge validates events and forwards to
+  internal n8n with `x-n8n-secret`; workflows reject calls without it.
+  Treat bridge URLs as secrets.
 
 ### Will it fit? (Oracle Always Free or a small x86 VPS)
 Current Always Free Ampere A1 allowance is **2 OCPU + 12 GB RAM total**
@@ -170,11 +180,16 @@ subdomains (api/n8n/chat) really need your own domain.
    docker compose ps
    curl https://api.yourdomain.com/api/health
    ```
-7. Seed demo data once (optional; change passwords after). Production
-   seeding is guarded, so opt in explicitly for this one run:
+7. Seed demo data once (optional). Production seeding is guarded and
+   refuses the known local demo password, so opt in explicitly and provide
+   a unique password for this one run (do not paste it in chat):
    ```bash
-   docker compose exec -e ALLOW_PRODUCTION_SEED=true api node src/seed.js
+   docker compose exec -e ALLOW_PRODUCTION_SEED=true -e DEMO_SEED_PASSWORD='<unique-12-plus-char-password>' api node src/seed.js
    ```
+   The seed rotates existing demo-account passwords to that value and never
+   prints it. For a student presentation only, Vercel may set
+   `VITE_ENABLE_DEMO_ACCOUNTS=true` and `VITE_DEMO_ACCOUNT_PASSWORD` to the
+   same demo password; remove both for a real clinic deployment.
 
 ## 6. Step 3 — Vercel frontend
 
@@ -219,22 +234,21 @@ production webhook URLs below are live:
    if `urgency = Emergency`, also send a WAHA alert to the clinic
    number and/or create a Chatwoot conversation for staff.
 3. **WhatsApp → Chatwoot** — Webhook `POST whatsapp-incoming`
-   (WAHA sends `message` events here) → ignore `fromMe` → find/create
+   (only the PetPulse bridge may call it, with `x-n8n-secret`) → ignore
+   `fromMe` → find/create
    Chatwoot contact by phone → create conversation in the API inbox →
    post the message. Export: `whatsapp-to-chatwoot.json`.
-4. **Chatwoot → WhatsApp** — Webhook `POST chatwoot-outgoing` → only
-   outgoing, non-private agent messages with a contact phone number →
+4. **Chatwoot → WhatsApp** — Webhook `POST chatwoot-outgoing` (only the
+   PetPulse bridge may call it, with `x-n8n-secret`) → only outgoing,
+   non-private agent messages with a contact phone number →
    WAHA `POST http://waha:3000/api/sendText` with `X-Api-Key`,
    `session: default`, `chatId: <phone>@c.us`.
    Export: `chatwoot-to-whatsapp.json`. Point the Chatwoot API inbox
    webhook URL at `https://n8n.yourdomain.com/webhook/chatwoot-outgoing`,
-   or route events through the PetPulse bridge
-   (`POST https://api.yourdomain.com/api/integrations/chatwoot/webhook`
-   with header `x-chatwoot-secret: <CHATWOOT_WEBHOOK_SECRET>`), which
-   forwards to n8n internally and adds the `x-n8n-secret` header.
-   Note: Chatwoot's own webhook UI cannot set custom headers, so use the
-   direct n8n URL from Chatwoot, and the bridge only from callers that
-   can send the secret header.
+   Point Chatwoot at the PetPulse bridge URL above, never directly at
+   public n8n. Re-import updated workflow JSON after security changes and
+   replace `REPLACE_ME_N8N_WEBHOOK_SECRET` in every workflow that contains
+   it; old imported workflows do not update themselves.
 5. Optional later: daily appointment report, no-show follow-up,
    vaccination-due campaign — all as scheduled n8n workflows calling
    the PetPulse API / WAHA. Appointment reminders already work
@@ -257,7 +271,10 @@ credentials. Use PostgreSQL for n8n (this kit does), not SQLite.
 2. Chatwoot: open `https://chat.yourdomain.com`, create admin account
    (sign-up is disabled in this kit after that — create the first
    account promptly), then Settings → Inboxes → Add Inbox → **API**,
-   webhook URL `https://n8n.yourdomain.com/webhook/chatwoot-outgoing`.
+   webhook URL
+   `https://api.yourdomain.com/api/integrations/chatwoot/webhook/<CHATWOOT_WEBHOOK_SECRET>`.
+   For the AI bot, add a Chatwoot webhook (Message Created only) pointing to
+   `https://api.yourdomain.com/api/integrations/chatwoot/bot/<CHATWOOT_WEBHOOK_SECRET>`.
    Note the Account ID, Inbox ID and your API access token for the
    n8n workflows. Invite vet/staff as agents. For the website live-chat
    widget, also add a **Website** inbox and copy its website token into
@@ -280,7 +297,11 @@ credentials. Use PostgreSQL for n8n (this kit does), not SQLite.
   `db:chatwoot_prepare` on Chatwoot upgrades, redeploy API with
   `docker compose up -d --build api`. Frontend auto-deploys on push.
 - Security: strong unique secrets in `.env` (`chmod 600`), SSH key only,
-  only 22/80/443 open, change/remove seed passwords, Chatwoot sign-up off.
+  only 22/80/443 open, demo quick-fill off outside presentations,
+  production seed password unique/rotated, Chatwoot sign-up off, and
+  Chatwoot/WAHA webhooks routed through the secret-verified PetPulse
+  bridge (never direct public n8n). Rotate `CHATWOOT_WEBHOOK_SECRET` if a
+  bridge URL is exposed.
 - Monitoring: `docker compose ps`, `docker compose logs -f api n8n waha`,
   `/api/health` uptime check.
 

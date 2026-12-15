@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { CalendarIcon, CheckCircleIcon, StethoscopeIcon } from '../components/Icons.jsx';
+import { SummaryContent } from '../components/SummaryContent.jsx';
 
 export function PetTimelinePage() {
   const { id } = useParams();
@@ -151,9 +152,11 @@ export function PetTimelinePage() {
                     <span className="badge">Vet Approved</span>
                   </div>
 
-                  <p style={{ whiteSpace: 'pre-line', margin: 0, lineHeight: 1.7, color: 'var(--text)', fontSize: '0.95rem' }}>
-                    {visit.ownerSummary || visit.clinicalNotes}
-                  </p>
+                  <SummaryContent text={visit.ownerSummary} />
+                  <div className="row summary-owner-actions">
+                    <Link to="/owner/book" className="btn secondary">Book follow-up</Link>
+                    <button type="button" className="secondary" onClick={() => window.print()}>Print summary</button>
+                  </div>
 
                   {(visit.medications?.length > 0 || confirmedCare.length > 0) && (
                     <div className="timeline-detail-grid">

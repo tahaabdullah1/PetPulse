@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api.js';
 import { CalendarIcon, StethoscopeIcon } from '../components/Icons.jsx';
+import { SummaryPreview } from '../components/SummaryContent.jsx';
 
 export function StaffQueuePage() {
   const [appointments, setAppointments] = useState([]);
@@ -27,6 +28,13 @@ export function StaffQueuePage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [generating, setGenerating] = useState(false);
+  const [savedClinicalNotes, setSavedClinicalNotes] = useState('');
+  const [lastGeneratedSummary, setLastGeneratedSummary] = useState('');
+  const [previousSummary, setPreviousSummary] = useState('');
+  const [generationSource, setGenerationSource] = useState('');
+  const [showApproveConfirm, setShowApproveConfirm] = useState(false);
+  const [approving, setApproving] = useState(false);
+  const editorRef = useRef(null);
 
   const loadAll = async () => {
     try {
@@ -103,15 +111,24 @@ export function StaffQueuePage() {
     const existing = visitsByAppt[appt._id];
     if (existing) {
       setClinicalNotes(existing.clinicalNotes || '');
+      setSavedClinicalNotes(existing.clinicalNotes || '');
       setMedications(existing.medications || []);
       setPreventiveCare(existing.preventiveCare || []);
-      setOwnerSummary(existing.ownerSummary || existing.aiSummaryDraft || '');
+      const summary = existing.ownerSummary || existing.aiSummaryDraft || '';
+      setOwnerSummary(summary);
+      setLastGeneratedSummary(summary);
     } else {
       setClinicalNotes('');
+      setSavedClinicalNotes('');
       setMedications([]);
       setPreventiveCare([]);
       setOwnerSummary('');
+      setLastGeneratedSummary('');
     }
+    setPreviousSummary('');
+    setGenerationSource('');
+    setShowApproveConfirm(false);
+    requestAnimationFrame(() => editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
   const addMedication = () => {
@@ -147,6 +164,8 @@ export function StaffQueuePage() {
           method: 'PATCH',
           body: JSON.stringify({ clinicalNotes, medications, ownerSummary }),
         });
+        setSavedClinicalNotes(clinicalNotes);
+        setLastGeneratedSummary(ownerSummary);
         setMessage('Visit record updated.');
       } else {
         await apiFetch('/api/visits', {
@@ -158,6 +177,7 @@ export function StaffQueuePage() {
             preventiveCare,
           }),
         });
+        setSavedClinicalNotes(clinicalNotes);
         setMessage('Visit recorded! Now you can generate & approve the AI summary.');
       }
       await loadAll();
@@ -167,12 +187,27 @@ export function StaffQueuePage() {
   };
 
   const handleGenerateAI = async (visitId) => {
+    const summaryEdited = ownerSummary.trim() && ownerSummary !== lastGeneratedSummary;
+    if (summaryEdited && !window.confirm('Replace your edited summary with a new AI draft? You can undo after generation.')) {
+      return;
+    }
     setError('');
     setMessage('');
     setGenerating(true);
     try {
+      if (clinicalNotes !== savedClinicalNotes) {
+        await apiFetch(`/api/visits/${visitId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ clinicalNotes, medications, ownerSummary }),
+        });
+        setSavedClinicalNotes(clinicalNotes);
+      }
       const res = await apiFetch(`/api/visits/${visitId}/generate-summary`, { method: 'POST' });
-      setOwnerSummary(res.visit.ownerSummary || '');
+      setPreviousSummary(ownerSummary);
+      const generated = res.visit.ownerSummary || '';
+      setOwnerSummary(generated);
+      setLastGeneratedSummary(generated);
+      setGenerationSource(res.usedFallback ? 'Structured fallback' : 'Gemini AI');
       setMessage(
         res.usedFallback
           ? 'Generated structured summary (Gemini fallback used). Review & approve below.'
@@ -187,17 +222,25 @@ export function StaffQueuePage() {
   };
 
   const handleApproveVisit = async (visitId) => {
+    if (ownerSummary.trim().length < 20) {
+      setError('Approve karne se pehle mukammal summary likhein ya generate karein.');
+      return;
+    }
     setError('');
     setMessage('');
+    setApproving(true);
     try {
       await apiFetch(`/api/visits/${visitId}/approve`, {
         method: 'PATCH',
         body: JSON.stringify({ ownerSummary }),
       });
+      setShowApproveConfirm(false);
       setMessage('Visit approved and published to the Pet Owner timeline!');
       await loadAll();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setApproving(false);
     }
   };
 
@@ -318,7 +361,7 @@ export function StaffQueuePage() {
 
       {/* 2. Visit & AI Summary Editor */}
       {activeAppt && (
-        <div className="card card-accent">
+        <div className="card card-accent" ref={editorRef}>
           <div className="space-between" style={{ marginBottom: 14 }}>
             <h3 style={{ margin: 0 }}>
               Visit Editor: {activeAppt.petId?.name} ({activeAppt.reason})
@@ -417,26 +460,54 @@ export function StaffQueuePage() {
 
             {activeVisit && (
               <>
-                <div className="row" style={{ marginBottom: 12 }}>
+                <div className="summary-toolbar">
                   <button
                     type="button"
                     onClick={() => handleGenerateAI(activeVisit._id)}
                     disabled={generating}
                   >
-                    {generating ? 'Generating...' : 'Generate AI Summary (Gemini)'}
+                    {generating ? 'Generating...' : ownerSummary ? 'Regenerate AI Summary' : 'Generate AI Summary (Gemini)'}
                   </button>
+                  {generationSource && <span className="badge">{generationSource}</span>}
+                  {clinicalNotes !== savedClinicalNotes && (
+                    <span className="badge amber">Unsaved clinical notes — Generate se pehle auto-save honge</span>
+                  )}
+                  {previousSummary && previousSummary !== ownerSummary && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => {
+                        setOwnerSummary(previousSummary);
+                        setPreviousSummary('');
+                      }}
+                    >
+                      Undo regeneration
+                    </button>
+                  )}
                 </div>
 
-                <label htmlFor="owner-summary">
-                  Owner-Facing Home Care Summary (Edit before approving)
-                </label>
-                <textarea
-                  id="owner-summary"
-                  rows={5}
-                  value={ownerSummary}
-                  onChange={(e) => setOwnerSummary(e.target.value)}
-                  placeholder="Click 'Generate AI Summary' or write summary here..."
-                />
+                <div className="summary-editor-grid">
+                  <div>
+                    <label htmlFor="owner-summary">
+                      Owner-Facing Home Care Summary (Edit before approving)
+                    </label>
+                    <textarea
+                      id="owner-summary"
+                      rows={12}
+                      value={ownerSummary}
+                      onChange={(e) => setOwnerSummary(e.target.value)}
+                      placeholder="Click 'Generate AI Summary' or write summary here..."
+                    />
+                    <div className="muted summary-char-count">{ownerSummary.trim().length} characters</div>
+                  </div>
+                  <SummaryPreview
+                    petName={activeAppt.petId?.name}
+                    reason={activeAppt.reason}
+                    summary={ownerSummary}
+                    medications={medications}
+                    preventiveCare={preventiveCare}
+                  />
+                </div>
               </>
             )}
 
@@ -446,13 +517,35 @@ export function StaffQueuePage() {
                 <button
                   type="button"
                   className="success-btn"
-                  onClick={() => handleApproveVisit(activeVisit._id)}
+                  onClick={() => setShowApproveConfirm(true)}
+                  disabled={ownerSummary.trim().length < 20 || approving}
                 >
                   Approve &amp; Publish to Owner
                 </button>
               )}
             </div>
           </form>
+          {showApproveConfirm && activeVisit && (
+            <div className="summary-confirm" role="alertdialog" aria-labelledby="approve-summary-title">
+              <h4 id="approve-summary-title">Owner ko ye summary publish karein?</h4>
+              <p className="muted">Publish ke baad ye summary owner ki pet timeline par nazar ayegi.</p>
+              <SummaryPreview
+                petName={activeAppt.petId?.name}
+                reason={activeAppt.reason}
+                summary={ownerSummary}
+                medications={medications}
+                preventiveCare={preventiveCare}
+              />
+              <div className="row" style={{ marginTop: 14 }}>
+                <button type="button" className="success-btn" disabled={approving} onClick={() => handleApproveVisit(activeVisit._id)}>
+                  {approving ? 'Publishing...' : 'Yes, Approve & Publish'}
+                </button>
+                <button type="button" className="secondary" disabled={approving} onClick={() => setShowApproveConfirm(false)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

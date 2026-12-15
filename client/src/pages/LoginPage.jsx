@@ -77,6 +77,7 @@ export function LoginPage() {
 
       <section className="auth-panel">
         <div className="auth-card">
+          <div className="auth-mobile-brand"><span className="brand-mark"><HeartPulseIcon size={18} /></span> PetPulse</div>
           <div className="auth-card-badge">
             <HeartPulseIcon size={13} /> Clinic Portal Access
           </div>
@@ -85,7 +86,7 @@ export function LoginPage() {
             Sign in to manage pets, visits, or clinic schedules
           </p>
 
-          {error && <div className="error">{error}</div>}
+          {error && <div className="error" role="alert">{error}</div>}
 
           <form onSubmit={handleSubmit}>
             <label htmlFor="email">Email Address</label>
@@ -105,15 +106,11 @@ export function LoginPage() {
               </label>
               <button
                 type="button"
+                className="password-toggle"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                aria-controls="password"
                 onClick={() => setShowPassword((prev) => !prev)}
-                style={{
-                  background: 'none',
-                  color: 'var(--teal)',
-                  padding: 0,
-                  minHeight: 'auto',
-                  fontSize: '0.8rem',
-                  boxShadow: 'none',
-                }}
               >
                 {showPassword ? 'Hide' : 'Show'}
               </button>
@@ -158,7 +155,9 @@ export function LoginPage() {
             New pet owner? <Link to="/register">Create an account</Link>
           </p>
 
-          <div className="auth-divider">Quick-fill demo accounts</div>
+          <details className="demo-details">
+            <summary>Demo accounts (presentation only)</summary>
+            <p className="muted">Ye accounts sirf demo ke liye hain. Real clinic deployment mein inhein disable karna chahiye.</p>
           <div className="demo-grid">
             <button type="button" className="demo-btn" onClick={() => fillDemo('owner@petpulse.local')}>
               Owner
@@ -170,6 +169,7 @@ export function LoginPage() {
               Admin
             </button>
           </div>
+          </details>
         </div>
       </section>
     </div>

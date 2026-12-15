@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
@@ -16,6 +16,13 @@ export function AppShell({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useEffect(() => { setMobileMenuOpen(false); }, [location.pathname]);
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const onKeyDown = (event) => { if (event.key === 'Escape') setMobileMenuOpen(false); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
   const isAuthRoute = location.pathname === '/login' || location.pathname === '/register';
 
   // Auth pages (Login / Register) always render full-screen split layout without sidebar
@@ -133,6 +140,7 @@ export function AppShell({ children }) {
               className="mobile-menu-btn"
               aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-navigation"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
             >
               {mobileMenuOpen ? (
@@ -148,7 +156,7 @@ export function AppShell({ children }) {
           </div>
 
           {mobileMenuOpen && (
-            <div className="mobile-drawer">
+            <div className="mobile-drawer" id="mobile-navigation">
               <nav className="mobile-drawer-nav" aria-label="Mobile navigation">
                 {navItems}
               </nav>

@@ -71,6 +71,7 @@ export function RegisterPage() {
 
       <section className="auth-panel">
         <div className="auth-card">
+          <div className="auth-mobile-brand"><span className="brand-mark"><HeartPulseIcon size={18} /></span> PetPulse</div>
           <div className="auth-card-badge">
             <HeartPulseIcon size={13} /> Pet Owner Onboarding
           </div>
@@ -79,7 +80,7 @@ export function RegisterPage() {
             Get started with your pet health portal
           </p>
 
-          {error && <div className="error">{error}</div>}
+          {error && <div className="error" role="alert">{error}</div>}
 
           <form onSubmit={handleSubmit}>
             <label htmlFor="name">Full Name</label>
@@ -110,15 +111,11 @@ export function RegisterPage() {
               </label>
               <button
                 type="button"
+                className="password-toggle"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                aria-controls="password"
                 onClick={() => setShowPassword((prev) => !prev)}
-                style={{
-                  background: 'none',
-                  color: 'var(--teal)',
-                  padding: 0,
-                  minHeight: 'auto',
-                  fontSize: '0.8rem',
-                  boxShadow: 'none',
-                }}
               >
                 {showPassword ? 'Hide' : 'Show'}
               </button>
@@ -153,7 +150,10 @@ export function RegisterPage() {
           <div className="auth-divider">or</div>
           <GoogleSignInButton
             label="Sign up with Google"
-            onSuccess={() => navigate('/owner')}
+            onSuccess={(user) => {
+              const dest = user.role === 'admin' ? '/admin' : user.role === 'staff' ? '/staff' : '/owner';
+              navigate(dest);
+            }}
             onError={(msg) => setError(msg)}
           />
 

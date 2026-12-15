@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { AlertTriangleIcon, CalendarIcon, CheckCircleIcon } from '../components/Icons.jsx';
@@ -22,6 +22,8 @@ export function SymptomGuidancePage() {
   const [guidance, setGuidance] = useState(null);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
+  const [selectedSigns, setSelectedSigns] = useState([]);
+  const resultRef = useRef(null);
 
   useEffect(() => {
     apiFetch('/api/pets')
@@ -46,8 +48,19 @@ export function SymptomGuidancePage() {
     }
   };
 
-  const appendSymptom = (label) => {
-    setSymptoms((prev) => (prev.trim() ? `${prev.trim()}, ${label.toLowerCase()}` : label));
+  const toggleSymptom = (label) => {
+    const selected = selectedSigns.includes(label);
+    setSelectedSigns((prev) => selected ? prev.filter((item) => item !== label) : [...prev, label]);
+    setSymptoms((prev) => {
+      if (selected) {
+        return prev
+          .replace(new RegExp(`(^|,\\s*)${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), '')
+          .replace(/^,\s*/, '')
+          .trim();
+      }
+      if (prev.toLowerCase().includes(label.toLowerCase())) return prev;
+      return prev.trim() ? `${prev.trim()}, ${label.toLowerCase()}` : label;
+    });
   };
 
   const handleCheck = async (e) => {
@@ -60,6 +73,10 @@ export function SymptomGuidancePage() {
         body: JSON.stringify({ species, ageYears, symptoms }),
       });
       setGuidance(res.guidance);
+      requestAnimationFrame(() => {
+        resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        resultRef.current?.focus({ preventScroll: true });
+      });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -88,7 +105,7 @@ export function SymptomGuidancePage() {
         </Link>
       </div>
 
-      {error && <div className="error">{error}</div>}
+      {error && <div className="error" role="alert">{error}</div>}
 
       <div className="card">
         <h3>Describe Your Pet&apos;s Symptoms</h3>
@@ -141,10 +158,11 @@ export function SymptomGuidancePage() {
               <button
                 key={item}
                 type="button"
-                className="filter-pill"
-                onClick={() => appendSymptom(item)}
+                className={`filter-pill ${selectedSigns.includes(item) ? 'active' : ''}`}
+                aria-pressed={selectedSigns.includes(item)}
+                onClick={() => toggleSymptom(item)}
               >
-                + {item}
+                {selectedSigns.includes(item) ? '✓ ' : '+ '}{item}
               </button>
             ))}
           </div>
@@ -173,7 +191,7 @@ export function SymptomGuidancePage() {
       </div>
 
       {guidance && (
-        <div className="card card-accent">
+        <div className={`card card-accent guidance-result guidance-${guidance.urgency?.toLowerCase()}`} ref={resultRef} tabIndex={-1} role="status" aria-live="polite">
           <div className="space-between" style={{ marginBottom: 14 }}>
             <div className="row" style={{ gap: 10 }}>
               <AlertTriangleIcon size={20} />
@@ -184,6 +202,15 @@ export function SymptomGuidancePage() {
             </span>
           </div>
 
+          {(guidance.urgency === 'Emergency' || guidance.urgency === 'Urgent') && (
+            <div className={`guidance-banner ${guidance.urgency.toLowerCase()}`} role="alert">
+              <AlertTriangleIcon size={18} />
+              <span>{guidance.urgency === 'Emergency'
+                ? 'Emergency signs ho sakte hain — clinic ko foran call karein ya nearest emergency vet ke paas jayein.'
+                : 'Urgent care recommended hai — aaj hi clinic visit book karein aur symptoms monitor karein.'}</span>
+            </div>
+          )}
+          <p className="guidance-safety-note">Ye guidance diagnosis nahi hai. Agar halat bigray to online result ka intezar na karein.</p>
           <p style={{ marginTop: 0, lineHeight: 1.65, color: 'var(--text)' }}>
             {guidance.summary}
           </p>
@@ -244,8 +271,8 @@ export function SymptomGuidancePage() {
             <span className="muted" style={{ fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 6 }}>
               <CheckCircleIcon size={15} /> {guidance.disclaimer}
             </span>
-            <Link to="/owner/book" className="btn">
-              <CalendarIcon size={16} /> Book Clinic Visit
+<Link to={`/owner/book?${new URLSearchParams({ ...(selectedPetId ? { petId: selectedPetId } : {}), reason: `Symptom check (${guidance.urgency}): ${symptoms}` }).toString()}`} className="btn">
+              <CalendarIcon size={16} /> Book with These Symptoms
             </Link>
           </div>
         </div>

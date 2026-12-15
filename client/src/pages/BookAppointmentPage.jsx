@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { CalendarIcon } from '../components/Icons.jsx';
 
+const REASON_CHIPS = ['Annual checkup', 'Vaccination', 'Limping', 'Not eating', 'Vomiting', 'Follow-up visit'];
+
 export function BookAppointmentPage() {
+  const [searchParams] = useSearchParams();
   const [pets, setPets] = useState([]);
   const [slots, setSlots] = useState([]);
   const [appointments, setAppointments] = useState([]);
-  const [petId, setPetId] = useState('');
+  const [petId, setPetId] = useState(searchParams.get('petId') || '');
   const [slotId, setSlotId] = useState('');
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState(searchParams.get('reason') || '');
   const [message, setMessage] = useState('');
+  const [confirmation, setConfirmation] = useState(null);
   const [error, setError] = useState('');
   const [booking, setBooking] = useState(false);
+  const [cancellingId, setCancellingId] = useState('');
   const [loading, setLoading] = useState(true);
 
   const loadAll = async () => {
@@ -24,7 +30,9 @@ export function BookAppointmentPage() {
       setPets(petsRes.pets);
       setSlots(slotsRes.slots);
       setAppointments(apptsRes.appointments);
-      if (petsRes.pets.length > 0 && !petId) setPetId(petsRes.pets[0]._id);
+      setPetId((current) =>
+        petsRes.pets.some((pet) => pet._id === current) ? current : petsRes.pets[0]?._id || ''
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -32,24 +40,47 @@ export function BookAppointmentPage() {
     }
   };
 
-  useEffect(() => {
-    loadAll();
-  }, []);
+  useEffect(() => { loadAll(); }, []);
+
+  const groupedSlots = useMemo(() => {
+    const groups = new Map();
+    [...slots]
+      .sort((a, b) => new Date(a.startTime) - new Date(b.startTime))
+      .forEach((slot) => {
+        const key = new Date(slot.startTime).toLocaleDateString(undefined, {
+          weekday: 'long', month: 'short', day: 'numeric', year: 'numeric',
+        });
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(slot);
+      });
+    return [...groups.entries()];
+  }, [slots]);
+
+  const { upcoming, past } = useMemo(() => {
+    const now = Date.now();
+    const sorted = [...appointments].sort(
+      (a, b) => new Date(a.slotId?.startTime || 0) - new Date(b.slotId?.startTime || 0)
+    );
+    return {
+      upcoming: sorted.filter((a) => a.status === 'Booked' && new Date(a.slotId?.startTime || 0).getTime() >= now),
+      past: sorted.filter((a) => !(a.status === 'Booked' && new Date(a.slotId?.startTime || 0).getTime() >= now)).reverse(),
+    };
+  }, [appointments]);
 
   const handleBook = async (e) => {
     e.preventDefault();
-    setError('');
-    setMessage('');
-    setBooking(true);
+    setError(''); setMessage(''); setConfirmation(null); setBooking(true);
+    const pet = pets.find((p) => p._id === petId);
+    const slot = slots.find((s) => s._id === slotId);
     try {
       await apiFetch('/api/appointments', {
         method: 'POST',
-        body: JSON.stringify({ petId, slotId, reason }),
+        body: JSON.stringify({ petId, slotId, reason: reason.trim() }),
       });
+      setConfirmation({ pet, slot, reason: reason.trim() });
       setMessage('Appointment booked successfully!');
-      setReason('');
-      setSlotId('');
-      loadAll();
+      setReason(''); setSlotId('');
+      await loadAll();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -57,17 +88,40 @@ export function BookAppointmentPage() {
     }
   };
 
-  const handleCancel = async (id) => {
-    setError('');
-    setMessage('');
+  const handleCancel = async (appt) => {
+    if (!window.confirm(`Cancel ${appt.petId?.name || 'this pet'}'s appointment for “${appt.reason}”? The slot will become available again.`)) return;
+    setError(''); setMessage(''); setCancellingId(appt._id);
     try {
-      await apiFetch(`/api/appointments/${id}/cancel`, { method: 'PATCH' });
+      await apiFetch(`/api/appointments/${appt._id}/cancel`, { method: 'PATCH' });
       setMessage('Appointment cancelled and slot freed.');
-      loadAll();
+      await loadAll();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setCancellingId('');
     }
   };
+
+  const renderAppointment = (appt) => (
+    <div key={appt._id} className="list-row">
+      <div>
+        <strong>{appt.petId?.name} — {appt.reason}</strong>
+        <div className="muted">
+          {appt.slotId?.startTime ? new Date(appt.slotId.startTime).toLocaleString() : 'Time unavailable'}
+          {appt.slotId?.staffId?.name ? ` • ${appt.slotId.staffId.name}` : ''}
+          {appt.confirmedByStaff ? ' • Confirmed by clinic' : appt.status === 'Booked' ? ' • Awaiting clinic confirmation' : ''}
+        </div>
+      </div>
+      <div className="row">
+        <span className={`badge ${appt.status === 'Cancelled' ? 'danger' : ''}`}>{appt.status}</span>
+        {appt.status === 'Booked' && (
+          <button type="button" className="danger" disabled={cancellingId === appt._id} onClick={() => handleCancel(appt)}>
+            {cancellingId === appt._id ? 'Cancelling...' : 'Cancel'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div>
@@ -78,66 +132,101 @@ export function BookAppointmentPage() {
         </div>
       </div>
 
-      {error && <div className="error">{error}</div>}
-      {message && <div className="success">{message}</div>}
+      {error && <div className="error" role="alert">{error}</div>}
+      {message && <div className="success" role="status" aria-live="polite">{message}</div>}
+      {confirmation && (
+        <div className="booking-confirmation" role="status">
+          <strong>Booking confirmed for {confirmation.pet?.name}</strong>
+          <div>{confirmation.slot ? new Date(confirmation.slot.startTime).toLocaleString() : ''}{confirmation.slot?.staffId?.name ? ` with ${confirmation.slot.staffId.name}` : ''}</div>
+          <div className="muted">Reason: {confirmation.reason}. The clinic may still confirm the appointment from the staff queue.</div>
+        </div>
+      )}
 
       <div className="card">
         <h3>New Booking</h3>
         {loading ? (
-          <div>
+          <div aria-label="Loading booking options">
             <div className="skeleton skeleton-line" style={{ width: '100%', height: 42 }} />
             <div className="skeleton skeleton-line" style={{ width: '100%', height: 42, marginTop: 8 }} />
-            <div className="skeleton skeleton-line" style={{ width: '50%', height: 42, marginTop: 8 }} />
           </div>
         ) : pets.length === 0 ? (
           <div className="empty-state" style={{ padding: '20px 16px' }}>
             <div className="empty-state-icon"><CalendarIcon size={22} /></div>
             <h4>Register a pet first</h4>
-            <p>Add a pet on the My Pets page before booking an appointment.</p>
+            <p>Add a pet before booking an appointment.</p>
+            <Link to="/owner" className="btn">Go to My Pets</Link>
           </div>
         ) : slots.length === 0 ? (
           <div className="empty-state" style={{ padding: '20px 16px' }}>
             <div className="empty-state-icon"><CalendarIcon size={22} /></div>
             <h4>No open slots</h4>
-            <p>No clinic slots are available right now. Check back soon!</p>
+            <p>No clinic slots are available right now. Check reminders or symptom guidance meanwhile.</p>
+            <div className="row" style={{ justifyContent: 'center' }}>
+              <Link to="/owner/reminders" className="btn secondary">View Reminders</Link>
+              <Link to="/owner/symptoms" className="btn">Symptom Check</Link>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleBook}>
-            <div className="grid">
-              <div>
-                <label htmlFor="book-pet">Select Pet</label>
-                <select id="book-pet" value={petId} onChange={(e) => setPetId(e.target.value)} required>
-                  {pets.map((p) => (
-                    <option key={p._id} value={p._id}>
-                      {p.name} ({p.species})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="book-slot">Available Time Slot</label>
-                <select id="book-slot" value={slotId} onChange={(e) => setSlotId(e.target.value)} required>
-                  <option value="">-- Choose a slot --</option>
-                  {slots.map((s) => (
-                    <option key={s._id} value={s._id}>
-                      {new Date(s.startTime).toLocaleString()} — {s.staffId?.name || 'Vet'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            <label htmlFor="book-pet">Select Pet</label>
+            <select id="book-pet" value={petId} onChange={(e) => setPetId(e.target.value)} required>
+              {pets.map((p) => <option key={p._id} value={p._id}>{p.name} ({p.species})</option>)}
+            </select>
 
+            <fieldset className="slot-fieldset">
+              <legend>Available Time Slot</legend>
+              {groupedSlots.map(([date, dateSlots]) => (
+                <div key={date} className="slot-date-group">
+                  <h4>{date}</h4>
+                  <div className="slot-grid">
+                    {dateSlots.map((slot) => {
+                      const start = new Date(slot.startTime);
+                      const end = slot.endTime ? new Date(slot.endTime) : null;
+                      const selected = slotId === slot._id;
+                      return (
+                        <button
+                          key={slot._id}
+                          type="button"
+                          className={`slot-card ${selected ? 'selected' : ''}`}
+                          aria-pressed={selected}
+                          onClick={() => setSlotId(slot._id)}
+                        >
+                          <strong>{start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</strong>
+                          <span>{end ? `to ${end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Clinic slot'}</span>
+                          <span>{slot.staffId?.name || 'Vet'}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </fieldset>
+
+            <label>Common Reasons</label>
+            <div className="filter-pills">
+              {REASON_CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  className={`filter-pill ${reason === chip ? 'active' : ''}`}
+                  aria-pressed={reason === chip}
+                  onClick={() => setReason(reason === chip ? '' : chip)}
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
             <label htmlFor="book-reason">Reason for Visit</label>
-            <input
+            <textarea
               id="book-reason"
-              placeholder="e.g., Annual checkup, limping, vaccination"
+              rows={3}
+              placeholder="e.g., Annual checkup, limping since yesterday, vaccination due"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               required
             />
-
-            <button type="submit" disabled={booking || !slotId}>
-              {booking ? 'Booking...' : 'Confirm Booking'}
+            <button type="submit" disabled={booking || !slotId || !reason.trim()}>
+              {booking ? 'Booking...' : slotId ? 'Confirm Booking' : 'Select a Slot to Continue'}
             </button>
           </form>
         )}
@@ -152,29 +241,11 @@ export function BookAppointmentPage() {
             <p>Your booked appointments will appear here once you reserve a slot.</p>
           </div>
         ) : (
-          appointments.map((appt) => (
-            <div key={appt._id} className="list-row">
-              <div>
-                <strong>
-                  {appt.petId?.name} — {appt.reason}
-                </strong>
-                <div className="muted">
-                  {appt.slotId?.startTime ? new Date(appt.slotId.startTime).toLocaleString() : ''}
-                  {appt.confirmedByStaff ? ' • Confirmed by clinic' : ''}
-                </div>
-              </div>
-              <div className="row">
-                <span className={`badge ${appt.status === 'Cancelled' ? 'danger' : ''}`}>
-                  {appt.status}
-                </span>
-                {appt.status === 'Booked' && (
-                  <button type="button" className="danger" onClick={() => handleCancel(appt._id)}>
-                    Cancel
-                  </button>
-                )}
-              </div>
-            </div>
-          ))
+          <>
+            <h4 className="section-title">Upcoming</h4>
+            {upcoming.length ? upcoming.map(renderAppointment) : <p className="muted">No upcoming appointments.</p>}
+            {past.length > 0 && <><h4 className="section-title" style={{ marginTop: 22 }}>Past &amp; Cancelled</h4>{past.map(renderAppointment)}</>}
+          </>
         )}
       </div>
     </div>

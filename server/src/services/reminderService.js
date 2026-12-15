@@ -41,6 +41,7 @@ async function sendWhatsAppViaWaha({ phone, message }) {
         chatId: `${digits}@c.us`,
         text: message,
       }),
+      signal: AbortSignal.timeout(10000),
     });
     return res.ok;
   } catch (err) {

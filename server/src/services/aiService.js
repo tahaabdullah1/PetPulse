@@ -1,5 +1,12 @@
 import { GoogleGenAI } from '@google/genai';
 
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('AI request timed out')), ms)),
+  ]);
+}
+
 /**
  * Builds a clean, structured fallback summary when Gemini API is unavailable or unconfigured.
  */
@@ -42,9 +49,10 @@ export async function generateVisitSummary({ petName, species, clinicalNotes, me
         method: 'POST',
         headers,
         body: JSON.stringify({ petName, species, clinicalNotes, medications, preventiveCare }),
+        signal: AbortSignal.timeout(30000),
       });
       const n8nData = await n8nRes.json().catch(() => ({}));
-      const n8nText = (n8nData.summary || n8nData.text || n8nData.output || '').trim();
+      const n8nText = String(n8nData.summary || n8nData.text || n8nData.output || '').trim().slice(0, 8000);
       if (n8nRes.ok && n8nText) {
         return { summary: n8nText, usedFallback: false };
       }
@@ -81,12 +89,15 @@ export async function generateVisitSummary({ petName, species, clinicalNotes, me
       'Write a concise summary (3-5 short paragraphs or bullet points) for the pet owner.',
     ].join('\n');
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
-      contents: prompt,
-    });
+    const response = await withTimeout(
+      ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: prompt,
+      }),
+      30000
+    );
 
-    const text = response?.text?.trim();
+    const text = response?.text?.trim().slice(0, 8000);
     if (!text) {
       throw new Error('Empty response from Gemini');
     }

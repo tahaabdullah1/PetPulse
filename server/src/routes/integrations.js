@@ -1,73 +1,129 @@
 import { Router } from 'express';
 import { timingSafeEqual } from 'node:crypto';
+import { webhookLimiter } from '../middleware/security.js';
 
 const router = Router();
+router.use(webhookLimiter);
 
 function secretMatches(provided, expected) {
-  if (!provided || !expected) return false;
+  if (!provided || !expected || String(expected).length < 16 || String(expected).includes('CHANGE_ME')) {
+    return false;
+  }
   const a = Buffer.from(String(provided));
   const b = Buffer.from(String(expected));
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/**
- * POST /api/integrations/chatwoot/webhook
- *
- * Bridge for Chatwoot outgoing-message events: verifies the shared secret
- * header, then forwards the payload unchanged to the n8n workflow that
- * delivers agent replies to WhatsApp via WAHA
- * (deploy/n8n-workflows/chatwoot-to-whatsapp.json).
- *
- * Required env:
- *   CHATWOOT_WEBHOOK_SECRET   shared secret the caller sends as
- *                             `x-chatwoot-secret` (or `x-webhook-secret`)
- *   CHATWOOT_N8N_WEBHOOK_URL  n8n webhook URL, e.g. inside Docker:
- *                             http://n8n:5678/webhook/chatwoot-outgoing
- * Optional:
- *   N8N_WEBHOOK_SECRET        forwarded to n8n as `x-n8n-secret`
- *
- * When not configured this returns 503 and does nothing, so deployments
- * without Chatwoot/n8n keep working. It never throws.
- */
-router.post('/chatwoot/webhook', async (req, res) => {
-  const expectedSecret = process.env.CHATWOOT_WEBHOOK_SECRET;
-  const forwardUrl = process.env.CHATWOOT_N8N_WEBHOOK_URL;
+function providedSecret(req) {
+  return (
+    req.params.secret ||
+    req.get('x-chatwoot-secret') ||
+    req.get('x-webhook-secret') ||
+    req.get('x-petpulse-webhook-secret')
+  );
+}
 
-  if (!expectedSecret || !forwardUrl) {
-    return res.status(503).json({
-      error: 'Chatwoot bridge is not configured (set CHATWOOT_WEBHOOK_SECRET and CHATWOOT_N8N_WEBHOOK_URL)',
-      skipped: true,
-    });
+function validConversationId(value) {
+  return Number.isInteger(Number(value)) && Number(value) > 0 && Number(value) <= 2147483647;
+}
+
+function validateChatwootMessage(body, expectedType) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+  if (body.event !== 'message_created' || body.private) return false;
+  const isIncoming = body.message_type === 'incoming' || body.message_type === 0;
+  const isOutgoing = body.message_type === 'outgoing' || body.message_type === 1;
+  if (expectedType === 'incoming' && !isIncoming) return false;
+  if (expectedType === 'outgoing' && !isOutgoing) return false;
+  if (typeof body.content !== 'string' || !body.content.trim() || body.content.length > 4000) return false;
+  if (!validConversationId(body.conversation?.id)) return false;
+  if (body.account?.id !== undefined && !validConversationId(body.account.id)) return false;
+  return true;
+}
+
+function validateWhatsAppEvent(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+  if (body.event === 'session.status') return true;
+  if (body.event !== 'message') return false;
+  const payload = body.payload || body;
+  if (!payload || typeof payload !== 'object' || payload.fromMe) return false;
+  const from = String(payload.from || '');
+  if (!from.endsWith('@c.us')) return false;
+  const phone = from.replace('@c.us', '').replace(/\D/g, '');
+  const text = payload.body || payload.text || '';
+  return /^\d{7,15}$/.test(phone) && typeof text === 'string' && text.trim().length > 0 && text.length <= 4000;
+}
+
+async function forwardToN8n(req, res, forwardUrl) {
+  if (!forwardUrl || !process.env.N8N_WEBHOOK_SECRET || process.env.N8N_WEBHOOK_SECRET.length < 16) {
+    return res.status(503).json({ error: 'Integration bridge is not configured', skipped: true });
   }
-
-  const providedSecret = req.get('x-chatwoot-secret') || req.get('x-webhook-secret');
-  if (!secretMatches(providedSecret, expectedSecret)) {
-    return res.status(401).json({ error: 'Invalid webhook secret' });
-  }
-
   try {
-    const headers = { 'Content-Type': 'application/json' };
-    if (process.env.N8N_WEBHOOK_SECRET) {
-      headers['x-n8n-secret'] = process.env.N8N_WEBHOOK_SECRET;
-    }
-
     const forwardRes = await fetch(forwardUrl, {
       method: 'POST',
-      headers,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-n8n-secret': process.env.N8N_WEBHOOK_SECRET,
+      },
       body: JSON.stringify(req.body ?? {}),
       signal: AbortSignal.timeout(10000),
     });
-
     if (!forwardRes.ok) {
-      console.warn(`Chatwoot bridge: n8n responded ${forwardRes.status}`);
+      console.warn(`Integration bridge: n8n responded ${forwardRes.status}`);
       return res.status(502).json({ error: 'n8n workflow rejected the event', forwarded: false });
     }
-
     return res.status(202).json({ ok: true, forwarded: true });
   } catch (err) {
-    console.warn('Chatwoot bridge: forwarding to n8n failed:', err.message);
+    console.warn('Integration bridge: forwarding to n8n failed:', err.message);
     return res.status(502).json({ error: 'Could not reach n8n workflow', forwarded: false });
   }
+}
+
+function bridgeHandler({ validate, forwardUrl }) {
+  return async (req, res) => {
+    if (!secretMatches(providedSecret(req), process.env.CHATWOOT_WEBHOOK_SECRET)) {
+      return res.status(401).json({ error: 'Invalid webhook secret' });
+    }
+    if (!validate(req.body)) {
+      // Acknowledge irrelevant/malformed provider events without forwarding
+      // them into workflows that can send messages or consume AI quota.
+      return res.status(202).json({ ok: true, forwarded: false, ignored: true });
+    }
+    return forwardToN8n(req, res, forwardUrl());
+  };
+}
+
+/**
+ * Secret-verified bridges for providers that cannot set custom webhook
+ * headers (Chatwoot UI) or should not call public n8n directly (WAHA).
+ *
+ * Chatwoot outgoing: POST /api/integrations/chatwoot/webhook/:secret
+ * Chatwoot AI bot:   POST /api/integrations/chatwoot/bot/:secret
+ * WAHA incoming:     POST /api/integrations/whatsapp/webhook/:secret
+ *
+ * :secret is CHATWOOT_WEBHOOK_SECRET. The bridge validates the event and
+ * forwards to internal n8n with x-n8n-secret. Header-based calls to the
+ * non-parameterized routes remain supported for callers that can set headers.
+ * Treat bridge URLs as secrets and rotate CHATWOOT_WEBHOOK_SECRET if exposed.
+ */
+const outgoingHandler = bridgeHandler({
+  validate: (body) => validateChatwootMessage(body, 'outgoing'),
+  forwardUrl: () => process.env.CHATWOOT_N8N_WEBHOOK_URL || 'http://n8n:5678/webhook/chatwoot-outgoing',
 });
+router.post('/chatwoot/webhook', outgoingHandler);
+router.post('/chatwoot/webhook/:secret', outgoingHandler);
+
+const botHandler = bridgeHandler({
+  validate: (body) => validateChatwootMessage(body, 'incoming'),
+  forwardUrl: () => process.env.CHATWOOT_BOT_N8N_WEBHOOK_URL || 'http://n8n:5678/webhook/chatwoot-bot',
+});
+router.post('/chatwoot/bot', botHandler);
+router.post('/chatwoot/bot/:secret', botHandler);
+
+const whatsappHandler = bridgeHandler({
+  validate: validateWhatsAppEvent,
+  forwardUrl: () => process.env.WHATSAPP_N8N_WEBHOOK_URL || 'http://n8n:5678/webhook/whatsapp-incoming',
+});
+router.post('/whatsapp/webhook', whatsappHandler);
+router.post('/whatsapp/webhook/:secret', whatsappHandler);
 
 export default router;

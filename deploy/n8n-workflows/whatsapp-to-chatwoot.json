@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## WhatsApp -> Chatwoot\\nWAHA posts message events to POST /webhook/whatsapp-incoming.\\nReplace in every HTTP node: chat.REPLACE_ME_YOUR_DOMAIN.com, REPLACE_ME_ACCOUNT_ID, REPLACE_ME_CHATWOOT_API_TOKEN, REPLACE_ME_INBOX_ID (Chatwoot API inbox).\\nActivate the workflow, then pair WAHA by QR scan.",
+        "content": "## WhatsApp -> Chatwoot\nDo NOT point WAHA directly at public n8n. Configure WAHA WHATSAPP_HOOK_URL to the PetPulse bridge:\nhttp://api:5000/api/integrations/whatsapp/webhook/<CHATWOOT_WEBHOOK_SECRET>\nThe bridge verifies the secret/event and forwards to this workflow with x-n8n-secret.\nReplace REPLACE_ME_N8N_WEBHOOK_SECRET in Filter Incoming Message with server N8N_WEBHOOK_SECRET.\nReplace in every HTTP node: chat.REPLACE_ME_YOUR_DOMAIN.com (or internal chatwoot-web:3000), REPLACE_ME_ACCOUNT_ID, REPLACE_ME_CHATWOOT_API_TOKEN, REPLACE_ME_INBOX_ID (Chatwoot API inbox).\nActivate the workflow, then pair WAHA by QR scan.",
         "height": 220,
         "width": 420,
         "color": 4
@@ -36,7 +36,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst body = $input.first().json.body || {};\nconst payload = body.payload || body;\nif (body.event && body.event !== 'message') return [];\nif (payload.fromMe) return [];\nconst from = String(payload.from || '');\nif (!from.endsWith('@c.us')) return []; // ignore groups/status broadcasts\nconst phone = from.replace('@c.us', '').replace(/\\D/g, '');\nconst text = payload.body || payload.text || '';\nif (!phone || !text) return [];\nreturn [{ json: { phone, phoneE164: '+' + phone, name: payload.pushName || payload.notifyName || ('WhatsApp ' + phone), text } }];\n"
+        "jsCode": "\nconst item = $input.first().json;\nconst headers = item.headers || {};\nif (headers['x-n8n-secret'] !== 'REPLACE_ME_N8N_WEBHOOK_SECRET') {\n  throw new Error('Invalid x-n8n-secret header');\n}\nconst body = item.body || {};\nconst payload = body.payload || body;\nif (body.event !== 'message') return [];\nif (payload.fromMe) return [];\nconst from = String(payload.from || '');\nif (!from.endsWith('@c.us')) return []; // ignore groups/status broadcasts\nconst phone = from.replace('@c.us', '').replace(/\\D/g, '');\nconst text = typeof (payload.body || payload.text) === 'string' ? (payload.body || payload.text).trim() : '';\nif (!/^\\d{7,15}$/.test(phone) || !text || text.length > 4000) return [];\nreturn [{ json: { phone, phoneE164: '+' + phone, name: String(payload.pushName || payload.notifyName || ('WhatsApp ' + phone)).slice(0, 100), text } }];\n"
       },
       "id": "c-filter",
       "name": "Filter Incoming Message",

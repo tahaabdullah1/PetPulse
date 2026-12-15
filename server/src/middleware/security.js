@@ -195,3 +195,12 @@ export function csrfProtection(req, res, next) {
   }
   return next();
 }
+
+/** Provider webhooks are secret-verified; this caps abuse and retry storms. */
+export const webhookLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many webhook requests' },
+});

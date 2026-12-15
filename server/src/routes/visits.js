@@ -6,17 +6,45 @@ import Visit from '../models/Visit.js';
 import Pet from '../models/Pet.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { generateVisitSummary } from '../services/aiService.js';
+import { summaryLimiter } from '../middleware/security.js';
+import { boundedNumber, cleanString, isPlainObject, isValidObjectId, parseLimit } from '../middleware/validation.js';
 
 const router = Router();
 
 router.use(requireAuth);
 
+function parseMedications(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 20) return null;
+  const medications = [];
+  for (const entry of value) {
+    if (!isPlainObject(entry)) return null;
+    const name = cleanString(entry.name, 120);
+    const instructions = cleanString(entry.instructions, 1000);
+    if (!name || (entry.instructions !== undefined && typeof entry.instructions !== 'string')) return null;
+    medications.push({ name, instructions });
+  }
+  return medications;
+}
+
+function parseSummary(value) {
+  if (typeof value !== 'string') return null;
+  const summary = value.trim();
+  return summary.length >= 20 && summary.length <= 8000 ? summary : null;
+}
+
 // GET /api/visits?appointmentId=... or ?petId=...
 router.get('/', async (req, res, next) => {
   try {
     const filter = {};
-    if (req.query.appointmentId) filter.appointmentId = req.query.appointmentId;
-    if (req.query.petId) filter.petId = req.query.petId;
+    if (req.query.appointmentId) {
+      if (!isValidObjectId(req.query.appointmentId)) return res.status(400).json({ error: 'Invalid appointmentId' });
+      filter.appointmentId = req.query.appointmentId;
+    }
+    if (req.query.petId) {
+      if (!isValidObjectId(req.query.petId)) return res.status(400).json({ error: 'Invalid petId' });
+      filter.petId = req.query.petId;
+    }
 
     if (req.user.role === 'staff') {
       filter.staffId = req.user._id;
@@ -37,7 +65,8 @@ router.get('/', async (req, res, next) => {
     const visits = await Visit.find(filter)
       .populate('petId', 'name species')
       .populate('staffId', 'name')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(parseLimit(req.query.limit, 100, 200));
 
     res.json({ visits });
   } catch (err) {
@@ -48,9 +77,17 @@ router.get('/', async (req, res, next) => {
 // POST /api/visits — Staff/Admin records a consultation visit & preventive care plan
 router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
   try {
-    const { appointmentId, clinicalNotes, medications, preventiveCare } = req.body;
-    if (!appointmentId || !clinicalNotes) {
-      return res.status(400).json({ error: 'appointmentId and clinicalNotes are required' });
+    const { appointmentId, preventiveCare } = req.body || {};
+    const clinicalNotes = cleanString(req.body?.clinicalNotes, 10000);
+    const medications = parseMedications(req.body?.medications);
+    if (
+      !isValidObjectId(appointmentId) ||
+      !clinicalNotes ||
+      String(req.body?.clinicalNotes || '').trim().length > 10000 ||
+      medications === null ||
+      (preventiveCare !== undefined && (!Array.isArray(preventiveCare) || preventiveCare.length > 20))
+    ) {
+      return res.status(400).json({ error: 'Valid appointmentId, clinicalNotes, medications, and preventiveCare are required' });
     }
 
     const appointment = await Appointment.findById(appointmentId).populate('slotId', 'staffId');
@@ -67,8 +104,11 @@ router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
     // Build preventive care items and auto-calculate nextDueDate
     const builtCare = [];
     for (const entry of preventiveCare || []) {
-      let itemName = entry.itemName;
-      let intervalDays = Number(entry.intervalDays);
+      if (!isPlainObject(entry) || (entry.carePlanItemId && !isValidObjectId(entry.carePlanItemId))) {
+        return res.status(400).json({ error: 'Invalid preventive care item' });
+      }
+      let itemName = cleanString(entry.itemName, 120);
+      let intervalDays = boundedNumber(entry.intervalDays, { min: 1, max: 3650, integer: true });
 
       if (entry.carePlanItemId) {
         const catalogItem = await CarePlanItem.findById(entry.carePlanItemId);
@@ -78,14 +118,14 @@ router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
         }
       }
 
-      if (!itemName || !intervalDays || intervalDays < 1) {
+      if (!itemName || intervalDays === null) {
         return res.status(400).json({ error: 'Each preventive care item requires itemName and intervalDays >= 1' });
       }
 
       const nextDueDate = new Date(Date.now() + intervalDays * 86400000);
       builtCare.push({
         carePlanItemId: entry.carePlanItemId || undefined,
-        itemName: itemName.trim(),
+        itemName,
         intervalDays,
         nextDueDate,
         confirmedByVet: Boolean(entry.confirmedByVet),
@@ -96,8 +136,8 @@ router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
       appointmentId: appointment._id,
       petId: appointment.petId,
       staffId: req.user._id,
-      clinicalNotes: clinicalNotes.trim(),
-      medications: medications || [],
+      clinicalNotes,
+      medications,
       preventiveCare: builtCare,
       isApproved: false,
     });
@@ -123,6 +163,7 @@ router.post('/', requireRole('staff', 'admin'), async (req, res, next) => {
 // PATCH /api/visits/:id — Staff/Admin edits clinical notes or ownerSummary draft
 router.patch('/:id', requireRole('staff', 'admin'), async (req, res, next) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid visit id' });
     const visit = await Visit.findById(req.params.id);
     if (!visit) {
       return res.status(404).json({ error: 'Visit not found' });
@@ -131,11 +172,23 @@ router.patch('/:id', requireRole('staff', 'admin'), async (req, res, next) => {
       return res.status(403).json({ error: 'Forbidden: not your visit record' });
     }
 
-    const allowed = ['clinicalNotes', 'medications', 'ownerSummary'];
-    for (const field of allowed) {
-      if (req.body[field] !== undefined) {
-        visit[field] = req.body[field];
+    if (req.body?.clinicalNotes !== undefined) {
+      const clinicalNotes = cleanString(req.body.clinicalNotes, 10000);
+      if (!clinicalNotes || String(req.body.clinicalNotes).trim().length > 10000) {
+        return res.status(400).json({ error: 'Invalid clinicalNotes' });
       }
+      visit.clinicalNotes = clinicalNotes;
+    }
+    if (req.body?.medications !== undefined) {
+      const medications = parseMedications(req.body.medications);
+      if (medications === null) return res.status(400).json({ error: 'Invalid medications' });
+      visit.medications = medications;
+    }
+    if (req.body?.ownerSummary !== undefined) {
+      if (typeof req.body.ownerSummary !== 'string' || req.body.ownerSummary.trim().length > 8000) {
+        return res.status(400).json({ error: 'Invalid ownerSummary' });
+      }
+      visit.ownerSummary = req.body.ownerSummary.trim();
     }
 
     await visit.save();
@@ -146,8 +199,9 @@ router.patch('/:id', requireRole('staff', 'admin'), async (req, res, next) => {
 });
 
 // POST /api/visits/:id/generate-summary — Calls Gemini AI (or fallback) to draft ownerSummary
-router.post('/:id/generate-summary', requireRole('staff', 'admin'), async (req, res, next) => {
+router.post('/:id/generate-summary', requireRole('staff', 'admin'), summaryLimiter, async (req, res, next) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid visit id' });
     const visit = await Visit.findById(req.params.id).populate('petId', 'name species');
     if (!visit) {
       return res.status(404).json({ error: 'Visit not found' });
@@ -177,6 +231,7 @@ router.post('/:id/generate-summary', requireRole('staff', 'admin'), async (req, 
 // PATCH /api/visits/:id/approve — Staff/Admin approves the summary so the Owner can view it
 router.patch('/:id/approve', requireRole('staff', 'admin'), async (req, res, next) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid visit id' });
     const visit = await Visit.findById(req.params.id);
     if (!visit) {
       return res.status(404).json({ error: 'Visit not found' });
@@ -185,11 +240,15 @@ router.patch('/:id/approve', requireRole('staff', 'admin'), async (req, res, nex
       return res.status(403).json({ error: 'Forbidden: not your visit record' });
     }
 
-    if (req.body.ownerSummary !== undefined) {
-      visit.ownerSummary = req.body.ownerSummary;
-    } else if (!visit.ownerSummary) {
-      visit.ownerSummary = visit.aiSummaryDraft || visit.clinicalNotes;
+    const candidate =
+      req.body?.ownerSummary !== undefined ? req.body.ownerSummary : visit.ownerSummary || visit.aiSummaryDraft;
+    const reviewedSummary = parseSummary(candidate);
+    if (!reviewedSummary) {
+      return res.status(400).json({
+        error: 'Approve karne se pehle mukammal reviewed summary likhein ya generate karein.',
+      });
     }
+    visit.ownerSummary = reviewedSummary;
 
     visit.isApproved = true;
     visit.approvedAt = new Date();

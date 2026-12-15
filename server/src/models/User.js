@@ -26,6 +26,10 @@ const userSchema = new mongoose.Schema(
       unique: true,
       sparse: true,
     },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
     authProvider: {
       type: String,
       enum: ['local', 'google'],

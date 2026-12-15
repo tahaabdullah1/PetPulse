@@ -4,6 +4,9 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { CheckCircleIcon, HeartPulseIcon } from '../components/Icons.jsx';
 import { GoogleSignInButton } from '../components/GoogleSignInButton.jsx';
 
+const DEMO_ACCOUNTS_ENABLED = import.meta.env.VITE_ENABLE_DEMO_ACCOUNTS === 'true';
+const DEMO_ACCOUNT_PASSWORD = import.meta.env.VITE_DEMO_ACCOUNT_PASSWORD || 'Password123!';
+
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -31,7 +34,7 @@ export function LoginPage() {
 
   const fillDemo = (demoEmail) => {
     setEmail(demoEmail);
-    setPassword('Password123!');
+    setPassword(DEMO_ACCOUNT_PASSWORD);
   };
 
   return (
@@ -155,6 +158,7 @@ export function LoginPage() {
             New pet owner? <Link to="/register">Create an account</Link>
           </p>
 
+          {DEMO_ACCOUNTS_ENABLED && (
           <details className="demo-details">
             <summary>Demo accounts (presentation only)</summary>
             <p className="muted">Ye accounts sirf demo ke liye hain. Real clinic deployment mein inhein disable karna chahiye.</p>
@@ -170,6 +174,7 @@ export function LoginPage() {
             </button>
           </div>
           </details>
+          )}
         </div>
       </section>
     </div>

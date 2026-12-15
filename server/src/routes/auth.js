@@ -2,8 +2,11 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import { requireAuth } from '../middleware/auth.js';
+import { registrationLimiter } from '../middleware/security.js';
 
 const router = Router();
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('petpulse-dummy-password-for-timing', 10);
 
 function formatUser(user) {
   return {
@@ -16,160 +19,207 @@ function formatUser(user) {
   };
 }
 
-// POST /api/auth/register — Public registration always creates an 'owner' account
-router.post('/register', async (req, res, next) => {
+function cleanString(value, maxLength) {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+function validEmail(email) {
+  return email.length <= 254 && EMAIL_RE.test(email);
+}
+
+function validNewPassword(password) {
+  return typeof password === 'string' && password.length >= 8 && password.length <= 72;
+}
+
+function establishSession(req, res, next, user, status = 200) {
+  const finish = () => {
+    req.session.userId = user._id;
+    req.session.save((err) => {
+      if (err) return next(err);
+      res.status(status).json({ user: formatUser(user) });
+    });
+  };
+  if (typeof req.session?.regenerate === 'function') {
+    req.session.regenerate((err) => {
+      if (err) return next(err);
+      finish();
+    });
+  } else {
+    finish();
+  }
+}
+
+router.post('/register', registrationLimiter, async (req, res, next) => {
   try {
-    const { name, email, password } = req.body;
-    if (!name || !email || !password) {
-      return res.status(400).json({ error: 'Name, email, and password are required' });
+    const name = cleanString(req.body?.name, 80);
+    const email = cleanString(req.body?.email, 254).toLowerCase();
+    const { password } = req.body || {};
+    if (name.length < 2 || !validEmail(email) || !validNewPassword(password)) {
+      return res.status(400).json({
+        error: 'A valid name and email, and a password of 8-72 characters, are required',
+      });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
-    }
+    const existing = await User.findOne({ email });
+    if (existing) return res.status(409).json({ error: 'Email is already registered' });
 
-    const existing = await User.findOne({ email: email.toLowerCase().trim() });
-    if (existing) {
-      return res.status(409).json({ error: 'Email is already registered' });
-    }
-
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, 12);
     const user = await User.create({
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
+      name,
+      email,
       passwordHash,
       role: 'owner',
+      emailVerified: false,
+      authProvider: 'local',
     });
-
-    req.session.userId = user._id;
-    req.session.save((err) => {
-      if (err) return next(err);
-      res.status(201).json({ user: formatUser(user) });
-    });
+    establishSession(req, res, next, user, 201);
   } catch (err) {
     next(err);
   }
 });
 
-// POST /api/auth/login
 router.post('/login', async (req, res, next) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password) {
+    const email = cleanString(req.body?.email, 254).toLowerCase();
+    const { password } = req.body || {};
+    if (!validEmail(email) || typeof password !== 'string' || !password || password.length > 256) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
-
-    const user = await User.findOne({ email: email.toLowerCase().trim() });
-    if (!user) {
+    const user = await User.findOne({ email });
+    const isMatch = await bcrypt.compare(password, user?.passwordHash || DUMMY_PASSWORD_HASH);
+    if (!user?.passwordHash || !isMatch) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
-    if (!user.passwordHash) {
-      return res.status(401).json({ error: 'This account uses Google Sign-In. Please continue with Google.' });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.passwordHash);
-    if (!isMatch) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    req.session.userId = user._id;
-    req.session.save((err) => {
-      if (err) return next(err);
-      res.json({ user: formatUser(user) });
-    });
+    establishSession(req, res, next, user);
   } catch (err) {
     next(err);
   }
 });
 
-// POST /api/auth/google — Verify Google ID token and sign in or create an owner account
 router.post('/google', async (req, res, next) => {
   try {
-    const { credential } = req.body;
+    const credential = req.body?.credential;
     const clientId = process.env.GOOGLE_CLIENT_ID;
     if (!clientId) {
-      return res.status(503).json({ error: 'Google Sign-In is not configured on the server (missing GOOGLE_CLIENT_ID)' });
+      return res.status(503).json({ error: 'Google Sign-In is not configured on the server' });
     }
-    if (!credential) {
+    if (typeof credential !== 'string' || credential.length < 20 || credential.length > 4096) {
       return res.status(400).json({ error: 'Google credential token is required' });
     }
 
-    const verifyRes = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
-    );
+    // Send the ID token in the POST body, never in a URL/query string.
+    const verifyRes = await fetch('https://oauth2.googleapis.com/tokeninfo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id_token: credential }),
+      signal: AbortSignal.timeout(10000),
+    });
     const payload = await verifyRes.json().catch(() => ({}));
-
-    if (!verifyRes.ok || payload.aud !== clientId || payload.email_verified !== 'true' || !payload.email) {
+    const emailVerified = payload.email_verified === true || payload.email_verified === 'true';
+    const issuerValid = ['accounts.google.com', 'https://accounts.google.com'].includes(payload.iss);
+    const notExpired = Number(payload.exp) > Math.floor(Date.now() / 1000);
+    if (
+      !verifyRes.ok ||
+      payload.aud !== clientId ||
+      !emailVerified ||
+      !issuerValid ||
+      !notExpired ||
+      !payload.sub ||
+      !payload.email
+    ) {
       return res.status(401).json({ error: 'Invalid or unverified Google token' });
     }
 
-    const email = payload.email.toLowerCase().trim();
-    let user = await User.findOne({ $or: [{ googleId: payload.sub }, { email }] });
+    const email = String(payload.email).toLowerCase().trim();
+    if (!validEmail(email)) {
+      return res.status(401).json({ error: 'Invalid or unverified Google token' });
+    }
 
-    if (user) {
-      if (!user.googleId) {
-        user.googleId = payload.sub;
-        await user.save();
+    let user = await User.findOne({ googleId: payload.sub });
+    if (!user) {
+      const existingByEmail = await User.findOne({ email });
+      if (existingByEmail) {
+        // Never grant staff/admin access merely because a Google account has
+        // the same email. Owner auto-linking also requires a previously
+        // verified local email.
+        if (existingByEmail.role !== 'owner' || !existingByEmail.emailVerified) {
+          return res.status(409).json({
+            error: 'An account with this email already exists. Sign in with its original method.',
+          });
+        }
+        existingByEmail.googleId = payload.sub;
+        await existingByEmail.save();
+        user = existingByEmail;
       }
-      req.session.userId = user._id;
-      return req.session.save((err) => {
-        if (err) return next(err);
-        res.json({ user: formatUser(user) });
-      });
+    }
+    if (user) {
+      establishSession(req, res, next, user);
+      return;
     }
 
     user = await User.create({
-      name: (payload.name || email.split('@')[0]).trim(),
+      name: cleanString(payload.name, 80) || email.split('@')[0],
       email,
       googleId: payload.sub,
       authProvider: 'google',
+      emailVerified: true,
       role: 'owner',
     });
-
-    req.session.userId = user._id;
-    req.session.save((err) => {
-      if (err) return next(err);
-      res.status(201).json({ user: formatUser(user) });
-    });
+    establishSession(req, res, next, user, 201);
   } catch (err) {
     next(err);
   }
 });
 
-// POST /api/auth/logout
 router.post('/logout', (req, res) => {
-  req.session.destroy((err) => {
-    if (err) {
-      return res.status(500).json({ error: 'Failed to log out' });
-    }
-    res.clearCookie('petpulse.sid');
+  const isProd = process.env.NODE_ENV === 'production';
+  const clear = () => {
+    res.clearCookie('petpulse.sid', {
+      httpOnly: true,
+      sameSite: isProd ? 'none' : 'lax',
+      secure: isProd,
+      path: '/',
+    });
     res.json({ message: 'Logged out' });
+  };
+  if (!req.session) return clear();
+  req.session.destroy((err) => {
+    if (err) return res.status(500).json({ error: 'Failed to log out' });
+    clear();
   });
 });
 
-// GET /api/auth/me
 router.get('/me', requireAuth, (req, res) => {
   res.json({ user: formatUser(req.user) });
 });
 
-// PATCH /api/auth/preferences — Update logged-in user's reminder preferences & WhatsApp phone
 router.patch('/preferences', requireAuth, async (req, res, next) => {
   try {
-    const { inApp, email, whatsapp, phone, daysBefore } = req.body;
+    const { inApp, email, whatsapp, phone, daysBefore } = req.body || {};
     const updates = {};
     if (typeof inApp === 'boolean') updates['reminderPreferences.inApp'] = inApp;
     if (typeof email === 'boolean') updates['reminderPreferences.email'] = email;
     if (typeof whatsapp === 'boolean') updates['reminderPreferences.whatsapp'] = whatsapp;
-    if (typeof phone === 'string') updates.phone = phone.replace(/[^\d+]/g, '').trim();
-    if (typeof daysBefore === 'number' && daysBefore >= 1 && daysBefore <= 30) {
+    if (phone !== undefined) {
+      if (typeof phone !== 'string' || phone.length > 32) {
+        return res.status(400).json({ error: 'Invalid phone number' });
+      }
+      const cleanedPhone = phone.replace(/[^\d+]/g, '').trim();
+      if (cleanedPhone && !/^\+?\d{7,15}$/.test(cleanedPhone)) {
+        return res.status(400).json({ error: 'Invalid phone number' });
+      }
+      updates.phone = cleanedPhone;
+    }
+    if (daysBefore !== undefined) {
+      if (!Number.isInteger(daysBefore) || daysBefore < 1 || daysBefore > 30) {
+        return res.status(400).json({ error: 'daysBefore must be an integer from 1 to 30' });
+      }
       updates['reminderPreferences.daysBefore'] = daysBefore;
     }
-
     const updated = await User.findByIdAndUpdate(
       req.user._id,
       { $set: updates },
-      { new: true }
+      { new: true, runValidators: true }
     ).select('-passwordHash');
-
     res.json({ user: formatUser(updated) });
   } catch (err) {
     next(err);

@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { randomBytes } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
@@ -13,7 +14,14 @@ import visitRoutes from './routes/visits.js';
 import reminderRoutes from './routes/reminders.js';
 import guidanceRoutes from './routes/guidance.js';
 import integrationRoutes from './routes/integrations.js';
-import { authLimiter, corsOptions, guidanceLimiter, securityHeaders } from './middleware/security.js';
+import {
+  authLimiter,
+  corsOptions,
+  getProductionConfigErrors,
+  getProductionConfigWarnings,
+  guidanceLimiter,
+  securityHeaders,
+} from './middleware/security.js';
 import Appointment from './models/Appointment.js';
 import AvailabilitySlot from './models/AvailabilitySlot.js';
 import { startReminderCron } from './services/reminderService.js';
@@ -27,9 +35,22 @@ if (isProd) {
   app.set('trust proxy', 1);
 }
 
+const configErrors = getProductionConfigErrors();
+if (configErrors.length > 0) {
+  console.error('Refusing to start with unsafe production configuration:');
+  for (const error of configErrors) console.error(`- ${error}`);
+  process.exit(1);
+}
+for (const warning of getProductionConfigWarnings()) {
+  console.warn(`Configuration warning: ${warning}`);
+}
 if (!MONGO_URI) {
   console.error('Missing MONGO_URI in .env. Copy .env.example to .env and fill in your MongoDB Atlas URI.');
   process.exit(1);
+}
+const SESSION_SECRET = process.env.SESSION_SECRET || randomBytes(32).toString('hex');
+if (!process.env.SESSION_SECRET) {
+  console.warn('SESSION_SECRET is unset; using an ephemeral development secret (sessions reset on restart).');
 }
 
 app.use(securityHeaders);
@@ -39,7 +60,7 @@ app.use(express.json({ limit: '2mb' }));
 app.use(
   session({
     name: 'petpulse.sid',
-    secret: process.env.SESSION_SECRET || 'dev_secret_change_me',
+    secret: SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
     store: MongoStore.create({ mongoUrl: MONGO_URI }),

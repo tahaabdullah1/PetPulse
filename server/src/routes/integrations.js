@@ -46,9 +46,16 @@ function validateWhatsAppEvent(body) {
   if (body.event !== 'message') return false;
   const payload = body.payload || body;
   if (!payload || typeof payload !== 'object' || payload.fromMe) return false;
-  const from = String(payload.from || '');
-  if (!from.endsWith('@c.us')) return false;
-  const phone = from.replace('@c.us', '').replace(/\D/g, '');
+  const info = payload._data?.Info || {};
+  if (info.IsGroup) return false;
+  // WAHA GOWS may identify the sender with a privacy LID in payload.from;
+  // the real phone JID is then in _data.Info.SenderAlt (@s.whatsapp.net).
+  const candidates = [info.SenderAlt, payload.from, info.Chat, info.Sender];
+  const from = candidates
+    .map((value) => String(value || ''))
+    .find((value) => value.endsWith('@c.us') || value.endsWith('@s.whatsapp.net'));
+  if (!from) return false;
+  const phone = from.split('@')[0].replace(/\D/g, '');
   const text = payload.body || payload.text || '';
   return /^\d{7,15}$/.test(phone) && typeof text === 'string' && text.trim().length > 0 && text.length <= 4000;
 }

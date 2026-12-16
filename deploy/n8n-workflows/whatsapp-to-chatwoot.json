@@ -21,7 +21,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "whatsapp-incoming",
-        "responseMode": "lastNode",
+        "responseMode": "onReceived",
         "options": {}
       },
       "id": "c-webhook",
@@ -251,7 +251,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://chat.REPLACE_ME_YOUR_DOMAIN.com/api/v1/accounts/REPLACE_ME_ACCOUNT_ID/conversations/{{ $json.id }}/messages",
+        "url": "=https://chat.REPLACE_ME_YOUR_DOMAIN.com/api/v1/accounts/REPLACE_ME_ACCOUNT_ID/conversations/{{ $json.id }}/messages",
         "options": {
           "timeout": 30000
         },
@@ -285,7 +285,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://chat.REPLACE_ME_YOUR_DOMAIN.com/api/v1/accounts/REPLACE_ME_ACCOUNT_ID/conversations/{{ $json.id }}/messages",
+        "url": "=https://chat.REPLACE_ME_YOUR_DOMAIN.com/api/v1/accounts/REPLACE_ME_ACCOUNT_ID/conversations/{{ $json.id }}/messages",
         "options": {
           "timeout": 30000
         },

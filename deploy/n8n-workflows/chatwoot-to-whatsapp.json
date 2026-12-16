@@ -21,7 +21,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "chatwoot-outgoing",
-        "responseMode": "responseNode",
+        "responseMode": "onReceived",
         "options": {}
       },
       "id": "d-webhook",
@@ -80,23 +80,6 @@
         720,
         300
       ]
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
-        "options": {
-          "responseCode": 200
-        }
-      },
-      "id": "d-respond",
-      "name": "Respond OK",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.4,
-      "position": [
-        960,
-        300
-      ]
     }
   ],
   "connections": {
@@ -116,17 +99,6 @@
         [
           {
             "node": "WAHA Send Text",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "WAHA Send Text": {
-      "main": [
-        [
-          {
-            "node": "Respond OK",
             "type": "main",
             "index": 0
           }

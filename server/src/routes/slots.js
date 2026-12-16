@@ -26,9 +26,13 @@ router.get('/', async (req, res, next) => {
       filter.staffId = staffId;
     }
 
-    if (status === 'all' && req.user.role !== 'owner') {
+    if (req.user.role === 'owner') {
+      // Owners only ever see bookable slots, even if a status query is supplied.
+      filter.status = 'Available';
+      filter.endTime = { $gt: new Date() };
+    } else if (status === 'all') {
       // Staff/admin see all statuses
-    } else if (status && status !== 'all') {
+    } else if (status) {
       filter.status = status;
     } else {
       filter.status = 'Available';

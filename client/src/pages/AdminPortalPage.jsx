@@ -187,7 +187,9 @@ export function AdminPortalPage() {
     } finally { setPendingAction(''); }
   };
 
-  const availableSlotsCount = slots.filter((s) => s.status === 'Available').length;
+  const availableSlotsCount = slots.filter(
+    (s) => s.status === 'Available' && new Date(s.endTime) > new Date()
+  ).length;
   const bookedSlotsCount = slots.filter((s) => s.status === 'Booked').length;
   const activeCareCount = careItems.filter((c) => c.isActive).length;
 

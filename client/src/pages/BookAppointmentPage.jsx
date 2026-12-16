@@ -123,6 +123,38 @@ export function BookAppointmentPage() {
     </div>
   );
 
+  const renderAvailableSlots = (readOnly = false) => (
+    <fieldset className="slot-fieldset">
+      <legend>Available Time Slot{readOnly ? 's' : ''}</legend>
+      {groupedSlots.map(([date, dateSlots]) => (
+        <div key={date} className="slot-date-group">
+          <h4>{date}</h4>
+          <div className="slot-grid">
+            {dateSlots.map((slot) => {
+              const start = new Date(slot.startTime);
+              const end = slot.endTime ? new Date(slot.endTime) : null;
+              const selected = !readOnly && slotId === slot._id;
+              return (
+                <button
+                  key={slot._id}
+                  type="button"
+                  className={`slot-card ${selected ? 'selected' : ''}`}
+                  aria-pressed={readOnly ? undefined : selected}
+                  disabled={readOnly}
+                  onClick={readOnly ? undefined : () => setSlotId(slot._id)}
+                >
+                  <strong>{start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</strong>
+                  <span>{end ? `to ${end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Clinic slot'}</span>
+                  <span>{slot.staffId?.name || 'Vet'}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </fieldset>
+  );
+
   return (
     <div>
       <div className="page-header">
@@ -150,12 +182,17 @@ export function BookAppointmentPage() {
             <div className="skeleton skeleton-line" style={{ width: '100%', height: 42, marginTop: 8 }} />
           </div>
         ) : pets.length === 0 ? (
-          <div className="empty-state" style={{ padding: '20px 16px' }}>
-            <div className="empty-state-icon"><CalendarIcon size={22} /></div>
-            <h4>Register a pet first</h4>
-            <p>Add a pet before booking an appointment.</p>
-            <Link to="/owner" className="btn">Go to My Pets</Link>
-          </div>
+          <>
+            <div className="empty-state" style={{ padding: '20px 16px' }}>
+              <div className="empty-state-icon"><CalendarIcon size={22} /></div>
+              <h4>Register a pet first</h4>
+              <p>Add a pet before booking an appointment. Available clinic slots are shown below.</p>
+              <Link to="/owner" className="btn">Go to My Pets</Link>
+            </div>
+            {slots.length > 0 ? renderAvailableSlots(true) : (
+              <p className="muted">No clinic slots are available right now.</p>
+            )}
+          </>
         ) : slots.length === 0 ? (
           <div className="empty-state" style={{ padding: '20px 16px' }}>
             <div className="empty-state-icon"><CalendarIcon size={22} /></div>
@@ -173,34 +210,7 @@ export function BookAppointmentPage() {
               {pets.map((p) => <option key={p._id} value={p._id}>{p.name} ({p.species})</option>)}
             </select>
 
-            <fieldset className="slot-fieldset">
-              <legend>Available Time Slot</legend>
-              {groupedSlots.map(([date, dateSlots]) => (
-                <div key={date} className="slot-date-group">
-                  <h4>{date}</h4>
-                  <div className="slot-grid">
-                    {dateSlots.map((slot) => {
-                      const start = new Date(slot.startTime);
-                      const end = slot.endTime ? new Date(slot.endTime) : null;
-                      const selected = slotId === slot._id;
-                      return (
-                        <button
-                          key={slot._id}
-                          type="button"
-                          className={`slot-card ${selected ? 'selected' : ''}`}
-                          aria-pressed={selected}
-                          onClick={() => setSlotId(slot._id)}
-                        >
-                          <strong>{start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</strong>
-                          <span>{end ? `to ${end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Clinic slot'}</span>
-                          <span>{slot.staffId?.name || 'Vet'}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </fieldset>
+            {renderAvailableSlots()}
 
             <label>Common Reasons</label>
             <div className="filter-pills">

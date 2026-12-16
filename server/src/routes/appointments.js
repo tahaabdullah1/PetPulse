@@ -70,9 +70,9 @@ router.post('/', requireRole('owner'), async (req, res, next) => {
       return res.status(403).json({ error: 'You can only book appointments for your own pets' });
     }
 
-    // Atomic check-and-lock: only succeeds if the slot is currently Available
+    // Atomic check-and-lock: only succeeds if the slot is Available and not expired
     lockedSlot = await AvailabilitySlot.findOneAndUpdate(
-      { _id: slotId, status: 'Available' },
+      { _id: slotId, status: 'Available', endTime: { $gt: new Date() } },
       { $set: { status: 'Booked' } },
       { new: true }
     );

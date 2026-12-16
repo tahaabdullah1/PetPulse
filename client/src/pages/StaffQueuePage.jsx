@@ -80,7 +80,10 @@ export function StaffQueuePage() {
     try {
       await apiFetch('/api/slots', {
         method: 'POST',
-        body: JSON.stringify({ startTime: slotStart, endTime: slotEnd }),
+        body: JSON.stringify({
+          startTime: new Date(slotStart).toISOString(),
+          endTime: new Date(slotEnd).toISOString(),
+        }),
       });
       setSlotStart('');
       setSlotEnd('');
@@ -266,7 +269,9 @@ export function StaffQueuePage() {
   const activeVisit = activeAppt ? visitsByAppt[activeAppt._id] : null;
   const bookedCount = appointments.filter((a) => a.status === 'Booked').length;
   const completedCount = appointments.filter((a) => a.status === 'Completed').length;
-  const openSlots = slots.filter((s) => s.status === 'Available').length;
+  const openSlots = slots.filter(
+    (s) => s.status === 'Available' && new Date(s.endTime) > new Date()
+  ).length;
   const summaryStatus = (visit) => !visit ? 'No visit' : visit.isApproved ? 'Published' : (visit.ownerSummary || visit.aiSummaryDraft) ? 'Needs approval' : 'Draft';
   const visibleAppointments = appointments.filter((appt) => {
     const visit = visitsByAppt[appt._id];
@@ -626,7 +631,10 @@ export function StaffQueuePage() {
                 {new Date(s.endTime).toLocaleTimeString()}
               </span>
               <div className="row">
-                <span className="badge">{s.status}</span>
+                {new Date(s.endTime) <= new Date() && (
+                  <span className="badge danger">Past</span>
+                )}
+                <span className={`badge ${s.status === 'Booked' ? 'amber' : ''}`}>{s.status}</span>
                 {s.status !== 'Booked' && (
                   <button type="button" className="danger" disabled={pendingAction === `delete-slot-${s._id}`} onClick={() => handleDeleteSlot(s)}>
                     {pendingAction === `delete-slot-${s._id}` ? 'Deleting...' : 'Delete'}

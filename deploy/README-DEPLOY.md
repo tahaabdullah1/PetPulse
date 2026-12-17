@@ -118,6 +118,14 @@ Internal Docker URLs (faster + not exposed to the internet):
   (already set in Compose). The bridge validates events and forwards to
   internal n8n with `x-n8n-secret`; workflows reject calls without it.
   Treat bridge URLs as secrets.
+- Local laptop setup (no domain, `docker-compose.local.yml`): point the
+  Chatwoot WhatsApp inbox webhook at the internal bridge instead of a
+  tunnel URL — `http://api:5000/api/integrations/chatwoot/webhook/<CHATWOOT_WEBHOOK_SECRET>`.
+  A public tunnel URL can fail from inside the Chatwoot container even
+  when it works in a browser. The local override sets
+  `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` on chatwoot-web and
+  chatwoot-worker so Chatwoot accepts that private target; do not enable
+  it in the domain deployment, where the public bridge URL is used.
 
 ### Will it fit? (Oracle Always Free or a small x86 VPS)
 Current Always Free Ampere A1 allowance is **2 OCPU + 12 GB RAM total**

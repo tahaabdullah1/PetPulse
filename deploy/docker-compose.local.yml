@@ -44,5 +44,16 @@ services:
   chatwoot-web:
     environment:
       FRONTEND_URL: http://localhost:3001
+      # Local only: the WhatsApp inbox webhook points at the internal
+      # bridge (http://api:5000/...), and Chatwoot's SafeFetch blocks
+      # private-network webhook targets unless this is on. The base
+      # (domain) compose file deliberately leaves it off.
+      SAFE_FETCH_ALLOW_PRIVATE_NETWORK: "true"
     ports:
       - "127.0.0.1:3001:3000"
+
+  chatwoot-worker:
+    environment:
+      # Webhook deliveries run in the worker, so it needs the same
+      # private-network allowance as chatwoot-web (see above).
+      SAFE_FETCH_ALLOW_PRIVATE_NETWORK: "true"

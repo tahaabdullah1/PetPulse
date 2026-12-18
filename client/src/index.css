@@ -1927,3 +1927,62 @@ button:disabled {
   .list-row { align-items: flex-start; flex-direction: column; }
   .list-row > .row { width: 100%; flex-wrap: wrap; }
 }
+
+/* ============================================================
+   Full responsive system (Tailwind breakpoints)
+   sm 640 / md 768 / lg 1024 / xl 1280 / 2xl 1536
+   ============================================================ */
+html, body { overflow-x: hidden; }
+img, video, svg { max-width: 100%; }
+table { display: block; max-width: 100%; overflow-x: auto; }
+
+/* 2xl: big screens use the space */
+@media (min-width: 1536px) {
+  .workspace { max-width: 1320px; padding: 36px 40px 48px; }
+  .app-footer-inner { max-width: 1320px; }
+  .sidebar { width: 300px; }
+  .page-title { font-size: 2rem; }
+}
+
+/* xl */
+@media (min-width: 1280px) and (max-width: 1535px) {
+  .workspace { max-width: 1180px; }
+}
+
+/* lg: small laptop / large tablet landscape */
+@media (max-width: 1024px) {
+  .sidebar { width: 232px; }
+  .workspace { padding: 24px 20px 36px; }
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* md: tablet */
+@media (max-width: 768px) {
+  .workspace { padding: 18px 16px 30px; }
+  .grid { grid-template-columns: 1fr; }
+  .app-footer { padding: 20px 16px; }
+  .app-footer-inner { flex-direction: column; text-align: center; }
+  .app-footer-brand { justify-content: center; }
+  .footer-contact-btn { flex: 1 1 150px; justify-content: center; }
+  .page-header { padding: 18px; }
+  .card { padding: 18px 16px; }
+}
+
+/* sm: mobile */
+@media (max-width: 640px) {
+  .workspace { padding: 16px 12px 26px; }
+  .page-title { font-size: 1.3rem; }
+  .kpi-grid { grid-template-columns: 1fr; }
+  .slot-grid { grid-template-columns: 1fr 1fr; }
+  .app-footer-actions { width: 100%; }
+  .footer-contact-btn { width: 100%; justify-content: center; }
+  .mobile-topbar { padding: 10px 12px; }
+  button, .btn { min-height: 44px; }
+}
+
+/* very small phones */
+@media (max-width: 400px) {
+  .slot-grid { grid-template-columns: 1fr; }
+  .page-title { font-size: 1.18rem; }
+  .workspace { padding: 14px 10px 24px; }
+}

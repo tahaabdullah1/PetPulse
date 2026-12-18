@@ -83,6 +83,14 @@ export default function App() {
               }
             />
             <Route
+              path="/staff/slots"
+              element={
+                <ProtectedRoute roles={['staff', 'admin']}>
+                  <StaffQueuePage slotsOnly />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/admin"
               element={
                 <ProtectedRoute roles={['admin']}>

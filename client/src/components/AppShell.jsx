@@ -72,9 +72,14 @@ export function AppShell({ children }) {
       )}
 
       {user.role === 'staff' && (
-        <NavLink to="/staff" className={linkClass} onClick={closeMobileMenu}>
-          <StethoscopeIcon /> Staff Queue
-        </NavLink>
+        <>
+          <NavLink to="/staff" end className={linkClass} onClick={closeMobileMenu}>
+            <StethoscopeIcon /> Staff Queue
+          </NavLink>
+          <NavLink to="/staff/slots" className={linkClass} onClick={closeMobileMenu}>
+            <CalendarIcon /> Create Availability Slot
+          </NavLink>
+        </>
       )}
 
       {user.role === 'admin' && (
@@ -82,8 +87,11 @@ export function AppShell({ children }) {
           <NavLink to="/admin" className={linkClass} onClick={closeMobileMenu}>
             <SettingsIcon /> Admin Portal
           </NavLink>
-          <NavLink to="/staff" className={linkClass} onClick={closeMobileMenu}>
+          <NavLink to="/staff" end className={linkClass} onClick={closeMobileMenu}>
             <StethoscopeIcon /> Staff Queue
+          </NavLink>
+          <NavLink to="/staff/slots" className={linkClass} onClick={closeMobileMenu}>
+            <CalendarIcon /> Create Availability Slot
           </NavLink>
         </>
       )}

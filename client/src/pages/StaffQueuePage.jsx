@@ -3,7 +3,7 @@ import { apiFetch } from '../api.js';
 import { CalendarIcon, StethoscopeIcon } from '../components/Icons.jsx';
 import { SummaryPreview } from '../components/SummaryContent.jsx';
 
-export function StaffQueuePage() {
+export function StaffQueuePage({ slotsOnly = false }) {
   const [appointments, setAppointments] = useState([]);
   const [slots, setSlots] = useState([]);
   const [careItems, setCareItems] = useState([]);
@@ -285,7 +285,7 @@ export function StaffQueuePage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Vet / Staff Portal</h1>
+          <h1 className="page-title">{slotsOnly ? 'Create Availability Slot' : 'Vet / Staff Portal'}</h1>
           <p className="page-subtitle">Manage clinic slots, daily queue, clinical notes &amp; AI summaries</p>
         </div>
         <button type="button" className="secondary" onClick={handleRunReminders}>
@@ -311,6 +311,7 @@ export function StaffQueuePage() {
       {error && <div className="error" role="alert">{error}</div>}
       {message && <div className="success" role="status" aria-live="polite">{message}</div>}
 
+      {!slotsOnly && (<>
       {/* 1. Appointment Queue */}
       <div className="card">
         <h3>Clinic Appointment Queue</h3>
@@ -580,6 +581,8 @@ export function StaffQueuePage() {
           )}
         </div>
       )}
+
+      </>)}
 
       {/* 3. Availability Slots */}
       <div className="card" style={{ animationDelay: '0.1s' }}>

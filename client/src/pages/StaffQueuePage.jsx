@@ -584,7 +584,8 @@ export function StaffQueuePage({ slotsOnly = false }) {
 
       </>)}
 
-      {/* 3. Availability Slots */}
+      {/* 3. Availability Slots (only on its own page) */}
+      {slotsOnly && (
       <div className="card" style={{ animationDelay: '0.1s' }}>
         <h3>Create Availability Slot</h3>
         <form onSubmit={handleCreateSlot}>
@@ -648,6 +649,7 @@ export function StaffQueuePage({ slotsOnly = false }) {
           ))
         )}
       </div>
+      )}
     </div>
   );
 }

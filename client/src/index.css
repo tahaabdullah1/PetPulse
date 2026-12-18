@@ -1932,7 +1932,7 @@ button:disabled {
    Full responsive system (Tailwind breakpoints)
    sm 640 / md 768 / lg 1024 / xl 1280 / 2xl 1536
    ============================================================ */
-html, body { overflow-x: hidden; }
+body { overflow-x: clip; }
 img, video, svg { max-width: 100%; }
 table { display: block; max-width: 100%; overflow-x: auto; }
 

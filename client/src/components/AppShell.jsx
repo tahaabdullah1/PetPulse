@@ -6,10 +6,15 @@ import {
   BellIcon,
   CalendarIcon,
   HeartPulseIcon,
+  MailIcon,
   PawIcon,
   SettingsIcon,
   StethoscopeIcon,
+  WhatsAppIcon,
 } from './Icons.jsx';
+
+const CLINIC_EMAIL = import.meta.env.VITE_CLINIC_EMAIL || 'petpulsesupport1@gmail.com';
+const CLINIC_WHATSAPP = (import.meta.env.VITE_CLINIC_WHATSAPP_NUMBER || '').replace(/\D/g, '');
 
 export function AppShell({ children }) {
   const { user, logout } = useAuth();
@@ -183,12 +188,41 @@ export function AppShell({ children }) {
         <footer className="app-footer">
           <div className="app-footer-inner">
             <div className="app-footer-brand">
-              <HeartPulseIcon size={15} />
-              <span>PetPulse</span>
-              <span className="muted">&bull; Veterinary Clinic Portal</span>
+              <span className="app-footer-mark">
+                <HeartPulseIcon size={15} />
+              </span>
+              <span>
+                PetPulse
+                <span className="app-footer-tagline">Calm, connected pet care</span>
+              </span>
             </div>
+
+            {user.role === 'owner' && (
+              <div className="app-footer-contact" aria-label="Contact the clinic">
+                <span className="app-footer-contact-label">Need help? Contact the clinic</span>
+                <div className="app-footer-actions">
+                  <a
+                    className="footer-contact-btn mail"
+                    href={`mailto:${CLINIC_EMAIL}?subject=${encodeURIComponent('PetPulse enquiry')}`}
+                  >
+                    <MailIcon size={16} /> Email Us
+                  </a>
+                  {CLINIC_WHATSAPP && (
+                    <a
+                      className="footer-contact-btn whatsapp"
+                      href={`https://wa.me/${CLINIC_WHATSAPP}?text=${encodeURIComponent('Assalam o Alaikum, mujhe PetPulse ke baray mein maloomat chahiye.')}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <WhatsAppIcon size={16} /> Chat on WhatsApp
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="app-footer-meta muted">
-              Calm, connected pet care &bull; &copy; {new Date().getFullYear()}
+              Veterinary Clinic Portal &bull; &copy; {new Date().getFullYear()} PetPulse
             </div>
           </div>
         </footer>

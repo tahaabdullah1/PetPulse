@@ -374,10 +374,11 @@ a:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 28px;
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
+  padding: 14px 28px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.92), rgba(240, 253, 250, 0.85));
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(20, 184, 166, 0.22);
+  box-shadow: 0 6px 24px rgba(2, 44, 34, 0.06);
 }
 
 .topbar-context {
@@ -480,10 +481,13 @@ a:hover {
 }
 
 .app-footer {
-  border-top: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(8px);
-  padding: 16px 28px;
+  border-top: 1px solid rgba(20, 184, 166, 0.22);
+  background:
+    radial-gradient(circle at 8% 0%, rgba(45, 212, 191, 0.14), transparent 42%),
+    linear-gradient(135deg, #042f2e 0%, #064e3b 58%, #022c22 100%);
+  color: var(--text-on-dark);
+  padding: 24px 28px;
+  box-shadow: 0 -8px 28px rgba(2, 44, 34, 0.14);
 }
 
 .app-footer-inner {
@@ -492,22 +496,107 @@ a:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 18px;
   flex-wrap: wrap;
 }
 
 .app-footer-brand {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 11px;
   font-family: 'Outfit', sans-serif;
+  font-weight: 800;
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.app-footer-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2dd4bf 0%, #0d9488 100%);
+  color: #022c22;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(45, 212, 191, 0.35);
+}
+
+.app-footer-tagline {
+  display: block;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 0.76rem;
+  letter-spacing: 0.02em;
+  color: rgba(153, 246, 228, 0.75);
+}
+
+.app-footer-contact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-footer-contact-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(153, 246, 228, 0.8);
+}
+
+.app-footer-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.footer-contact-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 9px 18px;
+  border-radius: 999px;
   font-weight: 700;
   font-size: 0.88rem;
-  color: var(--pine);
+  transition: all var(--duration-normal) var(--ease-out);
+}
+
+.footer-contact-btn:hover {
+  text-decoration: none;
+  transform: translateY(-2px);
+}
+
+.footer-contact-btn.mail {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.footer-contact-btn.mail:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.footer-contact-btn.whatsapp {
+  background: linear-gradient(135deg, #25d366 0%, #128c7e 100%);
+  border: 1px solid rgba(37, 211, 102, 0.5);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(37, 211, 102, 0.35);
+}
+
+.footer-contact-btn.whatsapp:hover {
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(37, 211, 102, 0.45);
 }
 
 .app-footer-meta {
   font-size: 0.82rem;
+  color: rgba(226, 232, 240, 0.7);
 }
 
 .workspace > div {

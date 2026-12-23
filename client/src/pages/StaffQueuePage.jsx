@@ -398,7 +398,7 @@ export function StaffQueuePage({ slotsOnly = false }) {
                       {pendingAction === `confirm-${appt._id}` ? 'Confirming...' : 'Confirm'}
                     </button>
                   )}
-                  {appt.status === 'Booked' && (
+                  {appt.status !== 'Cancelled' && appt.status !== 'Expired' && (
                     <button type="button" onClick={() => openVisitEditor(appt)}>
                       {visit ? 'Edit / AI Summary' : 'Record Visit'}
                     </button>

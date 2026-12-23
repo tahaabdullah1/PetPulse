@@ -255,6 +255,22 @@ export function StaffQueuePage({ slotsOnly = false }) {
     }
   };
 
+  const handleDeleteAppt = async (appt) => {
+    const ok = window.confirm(
+      `Delete this appointment? ${appt.petId?.name || 'Pet'} - ${appt.reason || ''}. This cannot be undone.`
+    );
+    if (!ok) return;
+    setError('');
+    setMessage('');
+    try {
+      await apiFetch(`/api/appointments/${appt._id}`, { method: 'DELETE' });
+      setMessage('Appointment deleted from the queue.');
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const handleRunReminders = async () => {
     setError('');
     setMessage('');
@@ -278,7 +294,7 @@ export function StaffQueuePage({ slotsOnly = false }) {
     const status = summaryStatus(visit);
     const haystack = `${appt.petId?.name || ''} ${appt.petId?.species || ''} ${appt.ownerId?.name || ''} ${appt.reason || ''}`.toLowerCase();
     return haystack.includes(queueSearch.trim().toLowerCase()) &&
-      (queueFilter === 'all' || appt.status === queueFilter || status === queueFilter);
+      (queueFilter === 'all' ? !['Expired', 'Cancelled'].includes(appt.status) : appt.status === queueFilter || status === queueFilter);
   });
 
   return (
@@ -321,6 +337,8 @@ export function StaffQueuePage({ slotsOnly = false }) {
             <option value="all">All appointments</option>
             <option value="Booked">Booked</option>
             <option value="Completed">Completed</option>
+            <option value="Expired">Expired (no-show)</option>
+            <option value="Cancelled">Cancelled</option>
             <option value="No visit">No visit</option>
             <option value="Draft">Draft summary</option>
             <option value="Needs approval">Needs approval</option>
@@ -380,9 +398,18 @@ export function StaffQueuePage({ slotsOnly = false }) {
                       {pendingAction === `confirm-${appt._id}` ? 'Confirming...' : 'Confirm'}
                     </button>
                   )}
-                  {appt.status !== 'Cancelled' && (
+                  {appt.status === 'Booked' && (
                     <button type="button" onClick={() => openVisitEditor(appt)}>
                       {visit ? 'Edit / AI Summary' : 'Record Visit'}
+                    </button>
+                  )}
+                  {appt.status !== 'Completed' && (
+                    <button
+                      type="button"
+                      className="secondary danger"
+                      onClick={() => handleDeleteAppt(appt)}
+                    >
+                      Delete
                     </button>
                   )}
                 </div>

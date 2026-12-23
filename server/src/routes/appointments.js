@@ -15,13 +15,23 @@ router.get('/', async (req, res, next) => {
     const filter = req.user.role === 'owner' ? { ownerId: req.user._id } : {};
 
     if (req.query.status) {
-      if (!['Booked', 'Completed', 'Cancelled'].includes(req.query.status)) {
+      if (!['Booked', 'Completed', 'Cancelled', 'Expired'].includes(req.query.status)) {
         return res.status(400).json({ error: 'Invalid appointment status' });
       }
       filter.status = req.query.status;
     }
     if (req.query.date && !/^\d{4}-\d{2}-\d{2}$/.test(req.query.date)) {
       return res.status(400).json({ error: 'date must use YYYY-MM-DD' });
+    }
+
+    // Auto-expire: booked appointments whose slot time has passed with no visit
+    // recorded become Expired (no-show), so they leave the active queue.
+    const pastSlots = await AvailabilitySlot.find({ endTime: { $lt: new Date() } }).select('_id');
+    if (pastSlots.length) {
+      await Appointment.updateMany(
+        { status: 'Booked', slotId: { $in: pastSlots.map((s) => s._id) } },
+        { $set: { status: 'Expired' } }
+      );
     }
 
     let appointments = await Appointment.find(filter)
@@ -160,6 +170,28 @@ router.patch('/:id/confirm', requireRole('staff', 'admin'), async (req, res, nex
     await appointment.save();
 
     res.json({ appointment });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/appointments/:id — Staff/Admin removes an appointment from the queue
+router.delete('/:id', requireRole('staff', 'admin'), async (req, res, next) => {
+  try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid appointment id' });
+    const appointment = await Appointment.findById(req.params.id);
+    if (!appointment) return res.status(404).json({ error: 'Appointment not found' });
+    if (req.user.role === 'staff') {
+      const slot = await AvailabilitySlot.findById(appointment.slotId);
+      if (!slot || !slot.staffId.equals(req.user._id)) {
+        return res.status(403).json({ error: 'Forbidden: not your assigned appointment' });
+      }
+    }
+    if (appointment.status === 'Completed') {
+      return res.status(400).json({ error: 'Completed appointments cannot be deleted' });
+    }
+    await appointment.deleteOne();
+    res.json({ deleted: true });
   } catch (err) {
     next(err);
   }

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { webhookLimiter } from '../middleware/security.js';
+import { handleWhatsAppAppointmentMessage } from '../services/whatsappAppointmentService.js';
 
 const router = Router();
 router.use(webhookLimiter);
@@ -134,3 +135,27 @@ router.post('/whatsapp/webhook', whatsappHandler);
 router.post('/whatsapp/webhook/:secret', whatsappHandler);
 
 export default router;
+
+
+/**
+ * Internal endpoint called by the Chatwoot AI bot n8n workflow before Gemini.
+ * It only handles appointment book/cancel/reschedule conversations; all
+ * other messages return handled:false so the AI bot can answer normally.
+ * Authenticated with the same secret the bridge sends to n8n.
+ */
+router.post('/whatsapp/appointments', async (req, res, next) => {
+  try {
+    if (!secretMatches(req.get('x-n8n-secret'), process.env.N8N_WEBHOOK_SECRET)) {
+      return res.status(401).json({ error: 'Invalid webhook secret' });
+    }
+    const phone = req.body?.phone;
+    const text = req.body?.text;
+    if (typeof phone !== 'string' || typeof text !== 'string' || text.length > 4000) {
+      return res.status(400).json({ error: 'phone and text are required' });
+    }
+    const result = await handleWhatsAppAppointmentMessage({ phone, text });
+    return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
+});

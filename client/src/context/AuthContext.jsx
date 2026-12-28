@@ -23,10 +23,10 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
-  const register = async (name, email, password, phone = '') => {
+  const register = async (name, email, password) => {
     const data = await apiFetch('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name, email, password, phone }),
+      body: JSON.stringify({ name, email, password }),
     });
     setUser(data.user);
     return data.user;

@@ -70,8 +70,6 @@ router.post('/register', registrationLimiter, async (req, res, next) => {
         error: 'A valid name and email, and a password of 8-72 characters, are required',
       });
     }
-    const phone = cleanPhone(req.body?.phone || '');
-    if (phone === null) return res.status(400).json({ error: 'Invalid phone number' });
     const address = cleanString(req.body?.address, 300);
     const existing = await User.findOne({ email });
     if (existing) return res.status(409).json({ error: 'Email is already registered' });
@@ -81,7 +79,7 @@ router.post('/register', registrationLimiter, async (req, res, next) => {
       name,
       email,
       passwordHash,
-      phone,
+      phone: '',
       address,
       role: 'owner',
       emailVerified: false,
@@ -220,6 +218,7 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
       const phone = cleanPhone(req.body.phone);
       if (phone === null) return res.status(400).json({ error: 'Invalid phone number' });
       updates.phone = phone;
+      updates['reminderPreferences.whatsapp'] = Boolean(phone);
     }
     if (req.body?.address !== undefined) {
       if (typeof req.body.address !== 'string') {
@@ -240,18 +239,10 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
 
 router.patch('/preferences', requireAuth, async (req, res, next) => {
   try {
-    const { inApp, email, whatsapp, phone, daysBefore } = req.body || {};
+    const { inApp, email, daysBefore } = req.body || {};
     const updates = {};
     if (typeof inApp === 'boolean') updates['reminderPreferences.inApp'] = inApp;
     if (typeof email === 'boolean') updates['reminderPreferences.email'] = email;
-    if (typeof whatsapp === 'boolean') updates['reminderPreferences.whatsapp'] = whatsapp;
-    if (phone !== undefined) {
-      const cleanedPhone = cleanPhone(phone);
-      if (cleanedPhone === null) {
-        return res.status(400).json({ error: 'Invalid phone number' });
-      }
-      updates.phone = cleanedPhone;
-    }
     if (daysBefore !== undefined) {
       if (!Number.isInteger(daysBefore) || daysBefore < 1 || daysBefore > 30) {
         return res.status(400).json({ error: 'daysBefore must be an integer from 1 to 30' });

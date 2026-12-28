@@ -80,7 +80,7 @@ async function createIdempotentReminder({ owner, petId, type, sourceId, dueDate,
     }
   }
 
-  if (owner.reminderPreferences?.whatsapp && owner.phone) {
+  if (owner.phone) {
     await sendWhatsAppViaWaha({ phone: owner.phone, message: `PetPulse ${type}: ${message}` });
   }
 

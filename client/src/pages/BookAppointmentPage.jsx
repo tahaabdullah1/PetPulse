@@ -188,9 +188,9 @@ export function BookAppointmentPage() {
         <div className="card" role="status">
           <strong>Add your WhatsApp number</strong>
           <div className="muted">
-            Booking confirmations go to your email and WhatsApp. Save your number in{' '}
-            <Link to="/owner/profile">My Profile</Link> so the WhatsApp confirmation can reach you.
+            Booking confirmations aur reminders ke liye WhatsApp number lazmi hai. Pehle My Profile mein number add karein, phir appointment book karein.
           </div>
+          <Link to="/owner/profile" className="btn" style={{ marginTop: 10 }}>Add WhatsApp Number</Link>
         </div>
       )}
 
@@ -255,8 +255,8 @@ export function BookAppointmentPage() {
               onChange={(e) => setReason(e.target.value)}
               required
             />
-            <button type="submit" disabled={booking || !slotId || !reason.trim()}>
-              {booking ? 'Booking...' : slotId ? 'Confirm Booking' : 'Select a Slot to Continue'}
+            <button type="submit" disabled={booking || !slotId || !reason.trim() || !user?.phone}>
+              {booking ? 'Booking...' : !user?.phone ? 'Add WhatsApp Number First' : slotId ? 'Confirm Booking' : 'Select a Slot to Continue'}
             </button>
           </form>
         )}

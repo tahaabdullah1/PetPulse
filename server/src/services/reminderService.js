@@ -5,7 +5,7 @@ import Visit from '../models/Visit.js';
 import Reminder from '../models/Reminder.js';
 import User from '../models/User.js';
 
-function createMailer() {
+export function createMailer() {
   const { BREVO_SMTP_HOST, BREVO_SMTP_PORT, BREVO_SMTP_USER, BREVO_SMTP_PASS } = process.env;
   if (!BREVO_SMTP_USER || BREVO_SMTP_USER === 'your_brevo_login_email' || !BREVO_SMTP_PASS) {
     return null;
@@ -21,11 +21,19 @@ function createMailer() {
   });
 }
 
-async function sendWhatsAppViaWaha({ phone, message }) {
+/** Pakistani numbers saved as 03xx must reach WAHA as 923xx@c.us. */
+export function normalizeWhatsAppPhone(phone) {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0')) digits = `92${digits.slice(1)}`;
+  return /^\d{10,15}$/.test(digits) ? digits : '';
+}
+
+export async function sendWhatsAppViaWaha({ phone, message }) {
   const baseUrl = process.env.WAHA_API_URL;
   if (!baseUrl || !phone) return false;
 
-  const digits = phone.replace(/\D/g, '');
+  const digits = normalizeWhatsAppPhone(phone);
   if (!digits) return false;
 
   try {

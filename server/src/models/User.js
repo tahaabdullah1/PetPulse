@@ -47,6 +47,12 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    address: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: '',
+    },
     reminderPreferences: {
       inApp: { type: Boolean, default: true },
       email: { type: Boolean, default: false },

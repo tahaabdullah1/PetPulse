@@ -14,6 +14,8 @@ function formatUser(user) {
     name: user.name,
     email: user.email,
     phone: user.phone || '',
+    address: user.address || '',
+    createdAt: user.createdAt || null,
     role: user.role,
     reminderPreferences: user.reminderPreferences,
   };
@@ -21,6 +23,15 @@ function formatUser(user) {
 
 function cleanString(value, maxLength) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+function cleanPhone(value) {
+  if (typeof value !== 'string' || value.length > 32) return null;
+  let digits = value.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0')) digits = `92${digits.slice(1)}`;
+  return /^\d{10,15}$/.test(digits) ? `+${digits}` : null;
 }
 
 function validEmail(email) {
@@ -59,6 +70,9 @@ router.post('/register', registrationLimiter, async (req, res, next) => {
         error: 'A valid name and email, and a password of 8-72 characters, are required',
       });
     }
+    const phone = cleanPhone(req.body?.phone || '');
+    if (phone === null) return res.status(400).json({ error: 'Invalid phone number' });
+    const address = cleanString(req.body?.address, 300);
     const existing = await User.findOne({ email });
     if (existing) return res.status(409).json({ error: 'Email is already registered' });
 
@@ -67,6 +81,8 @@ router.post('/register', registrationLimiter, async (req, res, next) => {
       name,
       email,
       passwordHash,
+      phone,
+      address,
       role: 'owner',
       emailVerified: false,
       authProvider: 'local',
@@ -192,6 +208,36 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({ user: formatUser(req.user) });
 });
 
+router.patch('/profile', requireAuth, async (req, res, next) => {
+  try {
+    const updates = {};
+    if (req.body?.name !== undefined) {
+      const name = cleanString(req.body.name, 80);
+      if (name.length < 2) return res.status(400).json({ error: 'A valid name is required' });
+      updates.name = name;
+    }
+    if (req.body?.phone !== undefined) {
+      const phone = cleanPhone(req.body.phone);
+      if (phone === null) return res.status(400).json({ error: 'Invalid phone number' });
+      updates.phone = phone;
+    }
+    if (req.body?.address !== undefined) {
+      if (typeof req.body.address !== 'string') {
+        return res.status(400).json({ error: 'Invalid address' });
+      }
+      updates.address = cleanString(req.body.address, 300);
+    }
+    const updated = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    ).select('-passwordHash');
+    res.json({ user: formatUser(updated) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.patch('/preferences', requireAuth, async (req, res, next) => {
   try {
     const { inApp, email, whatsapp, phone, daysBefore } = req.body || {};
@@ -200,11 +246,8 @@ router.patch('/preferences', requireAuth, async (req, res, next) => {
     if (typeof email === 'boolean') updates['reminderPreferences.email'] = email;
     if (typeof whatsapp === 'boolean') updates['reminderPreferences.whatsapp'] = whatsapp;
     if (phone !== undefined) {
-      if (typeof phone !== 'string' || phone.length > 32) {
-        return res.status(400).json({ error: 'Invalid phone number' });
-      }
-      const cleanedPhone = phone.replace(/[^\d+]/g, '').trim();
-      if (cleanedPhone && !/^\+?\d{7,15}$/.test(cleanedPhone)) {
+      const cleanedPhone = cleanPhone(phone);
+      if (cleanedPhone === null) {
         return res.status(400).json({ error: 'Invalid phone number' });
       }
       updates.phone = cleanedPhone;

@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { CalendarIcon } from '../components/Icons.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const REASON_CHIPS = ['Annual checkup', 'Vaccination', 'Limping', 'Not eating', 'Vomiting', 'Follow-up visit'];
 
 export function BookAppointmentPage() {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [pets, setPets] = useState([]);
   const [slots, setSlots] = useState([]);
@@ -73,11 +75,11 @@ export function BookAppointmentPage() {
     const pet = pets.find((p) => p._id === petId);
     const slot = slots.find((s) => s._id === slotId);
     try {
-      await apiFetch('/api/appointments', {
+      const data = await apiFetch('/api/appointments', {
         method: 'POST',
         body: JSON.stringify({ petId, slotId, reason: reason.trim() }),
       });
-      setConfirmation({ pet, slot, reason: reason.trim() });
+      setConfirmation({ pet, slot, reason: reason.trim(), channels: data.confirmation });
       setMessage('Appointment booked successfully!');
       setReason(''); setSlotId('');
       await loadAll();
@@ -171,6 +173,24 @@ export function BookAppointmentPage() {
           <strong>Booking confirmed for {confirmation.pet?.name}</strong>
           <div>{confirmation.slot ? new Date(confirmation.slot.startTime).toLocaleString() : ''}{confirmation.slot?.staffId?.name ? ` with ${confirmation.slot.staffId.name}` : ''}</div>
           <div className="muted">Reason: {confirmation.reason}. The clinic may still confirm the appointment from the staff queue.</div>
+          {confirmation.channels?.enabled && (
+            <div className="muted">
+              Confirmation sent to your email{confirmation.channels.whatsapp ? ' and WhatsApp number' : ''}.
+              {!confirmation.channels.whatsapp && (
+                <> Add your WhatsApp number in <Link to="/owner/profile">My Profile</Link> to receive it there too.</>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!user?.phone && (
+        <div className="card" role="status">
+          <strong>Add your WhatsApp number</strong>
+          <div className="muted">
+            Booking confirmations go to your email and WhatsApp. Save your number in{' '}
+            <Link to="/owner/profile">My Profile</Link> so the WhatsApp confirmation can reach you.
+          </div>
         </div>
       )}
 

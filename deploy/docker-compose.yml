@@ -67,6 +67,8 @@ services:
       BREVO_SMTP_USER: ${BREVO_SMTP_USER:-}
       BREVO_SMTP_PASS: ${BREVO_SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-PetPulse Clinic <no-reply@petpulse.local>}
+      # Set to false in .env to stop booking confirmation email/WhatsApp
+      BOOKING_CONFIRMATIONS_ENABLED: ${BOOKING_CONFIRMATIONS_ENABLED:-true}
       # Internal Docker URLs: backend -> n8n / WAHA never leave the VM
       N8N_SUMMARY_WEBHOOK_URL: http://n8n:5678/webhook/petpulse-summary
       N8N_GUIDANCE_WEBHOOK_URL: http://n8n:5678/webhook/petpulse-guidance

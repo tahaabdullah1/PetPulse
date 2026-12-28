@@ -10,6 +10,7 @@ export function RegisterPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -19,7 +20,7 @@ export function RegisterPage() {
     setError('');
     setSubmitting(true);
     try {
-      await register(name, email, password);
+      await register(name, email, password, phone);
       navigate('/owner');
     } catch (err) {
       setError(err.message);
@@ -103,6 +104,18 @@ export function RegisterPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
               autoComplete="email"
+            />
+
+            <label htmlFor="phone">WhatsApp Number (optional)</label>
+            <input
+              id="phone"
+              type="tel"
+              inputMode="tel"
+              pattern="[+0-9][0-9 ()-]{7,19}"
+              placeholder="e.g., 03001234567"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              autoComplete="tel"
             />
 
             <div className="space-between" style={{ marginBottom: 5 }}>

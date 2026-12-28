@@ -2,6 +2,9 @@ import { Router } from 'express';
 import Appointment from '../models/Appointment.js';
 import AvailabilitySlot from '../models/AvailabilitySlot.js';
 import Pet from '../models/Pet.js';
+import User from '../models/User.js';
+import { bookingConfirmationsEnabled, sendBookingConfirmation } from '../services/bookingConfirmationService.js';
+import { normalizeWhatsAppPhone } from '../services/reminderService.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { cleanString, isValidObjectId, parseLimit } from '../middleware/validation.js';
 
@@ -99,7 +102,26 @@ router.post('/', requireRole('owner'), async (req, res, next) => {
       status: 'Booked',
     });
 
-    res.status(201).json({ appointment });
+    // Personal confirmation to the owner's email + WhatsApp. Fire-and-forget:
+    // a messaging failure must never fail a successful booking, and these
+    // messages are not posted to Chatwoot (owner's private information).
+    const staff = lockedSlot.staffId ? await User.findById(lockedSlot.staffId).select('name') : null;
+    void sendBookingConfirmation({
+      owner: req.user,
+      pet,
+      slot: lockedSlot,
+      staffName: staff?.name || '',
+      reason,
+    }).catch((err) => console.warn('Booking confirmation failed (booking still saved):', err.message));
+
+    res.status(201).json({
+      appointment,
+      confirmation: {
+        enabled: bookingConfirmationsEnabled(),
+        email: Boolean(req.user.email),
+        whatsapp: Boolean(normalizeWhatsAppPhone(req.user.phone)),
+      },
+    });
   } catch (err) {
     // Roll back slot lock if appointment creation failed (e.g., duplicate key 11000)
     if (lockedSlot) {

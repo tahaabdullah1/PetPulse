@@ -68,6 +68,9 @@ export function AppShell({ children }) {
           <NavLink to="/owner/symptoms" className={linkClass} onClick={closeMobileMenu}>
             <AlertTriangleIcon /> Symptom Check
           </NavLink>
+          <NavLink to="/owner/profile" className={linkClass} onClick={closeMobileMenu}>
+            <SettingsIcon /> My Profile
+          </NavLink>
         </>
       )}
 
